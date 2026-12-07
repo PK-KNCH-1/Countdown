@@ -1,12 +1,12 @@
 /* Countdown service worker: keeps the app usable offline.
    App files: network first, falling back to the saved copy.
    Fonts: saved copy first. Sync calls are never cached. */
-const VERSION = 'countdown-v22';
+const VERSION = 'countdown-v23';
 // Caches are shared by everything on the same website, so name them after this copy's folder
 // and only ever clear this copy's old ones (and the unscoped names used before v8).
 const SCOPE = new URL(self.registration.scope).pathname;
 const CACHE = `${SCOPE}|${VERSION}`;
-const SHELL = ['./', 'index.html', 'style.css?v=22', 'katex/katex.min.css?v=22', 'data.js?v=22', 'sync.js?v=22', 'quiz.js?v=22', 'qn-phys.js?v=22', 'qn-chem.js?v=22', 'qn-bio.js?v=22', 'qn-maths.js?v=22', 'qn-econ.js?v=22', 'qn-ict.js?v=22', 'app.js?v=22', 'config.js?v=22', 'manifest.webmanifest', 'icons/icon-192.png', 'katex/fonts/KaTeX_Main-Regular.woff2', 'katex/fonts/KaTeX_Math-Italic.woff2', 'katex/fonts/KaTeX_Main-Bold.woff2', 'katex/fonts/KaTeX_Size1-Regular.woff2', 'katex/fonts/KaTeX_Size2-Regular.woff2', 'katex/fonts/KaTeX_AMS-Regular.woff2'];
+const SHELL = ['./', 'index.html', 'style.css?v=23', 'katex/katex.min.css?v=23', 'data.js?v=23', 'sync.js?v=23', 'quiz.js?v=23', 'qn-phys.js?v=23', 'qn-chem.js?v=23', 'qn-bio.js?v=23', 'qn-maths.js?v=23', 'qn-econ.js?v=23', 'qn-ict.js?v=23', 'app.js?v=23', 'config.js?v=23', 'manifest.webmanifest', 'icons/icon-192.png', 'katex/fonts/KaTeX_Main-Regular.woff2', 'katex/fonts/KaTeX_Math-Italic.woff2', 'katex/fonts/KaTeX_Main-Bold.woff2', 'katex/fonts/KaTeX_Size1-Regular.woff2', 'katex/fonts/KaTeX_Size2-Regular.woff2', 'katex/fonts/KaTeX_AMS-Regular.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

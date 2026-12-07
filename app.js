@@ -236,7 +236,20 @@ function adjustDone(date, sp, delta) {
   if ((state.entries[date] || {}).__rest) setRec(`e/${date}/__rest`, null);
 }
 
-function savePaper(key, { obt, tot, date, parts, touch }) {
+/* Doing a finished paper again: later attempts are kept in retakes [{ obt, tot, score, date }], beside
+   the first attempt. They don't change progress or the calendar. This copy only: a shared copy (one
+   with <meta name="cd-site">) keeps a single attempt per paper. */
+const RETAKES = !document.querySelector('meta[name="cd-site"]');
+const pctOf = (obt, tot) => (obt != null && tot != null && tot > 0 ? Math.round((obt / tot) * 100) : null);
+const lastTry = (r) => (r && r.retakes && r.retakes.length ? r.retakes[r.retakes.length - 1] : null);
+// "12 points up on your first attempt (66%)"
+function tryCompare(first, score) {
+  if (first == null || score == null) return '';
+  const d = score - first;
+  return d === 0 ? `Same as your first attempt (${first}%)` : `${Math.abs(d)} point${Math.abs(d) === 1 ? '' : 's'} ${d > 0 ? 'up on' : 'down on'} your first attempt (${first}%)`;
+}
+
+function savePaper(key, { obt, tot, date, parts, touch, again }) {
   const prev = state.lib[key];
   const { sp } = parseKey(key);
   const P = partsOf(sp);
@@ -256,6 +269,8 @@ function savePaper(key, { obt, tot, date, parts, touch }) {
   };
   if (!prev || touch) rec.markedAt = Date.now();
   if (!complete) rec.parts = got;
+  const tries = again !== undefined ? again : prev && prev.retakes;
+  if (tries && tries.length) rec.retakes = tries;
   setRec(`p/${key}`, rec);
   // The calendar counts whole papers, on the day they were finished.
   const was = prev && prev.done ? prev.date : null;
@@ -987,9 +1002,10 @@ function tileHTML(key, opts = {}) {
   const fill = part ? Math.round((got / P.length) * 100) : 0;
   const style = done ? `background:${c.bg};color:${c.fg};border-color:${c.bg}`
     : part ? `border-color:${c.bg};background:linear-gradient(to top, color-mix(in srgb, ${c.bg} 40%, var(--surface)) ${fill}%, var(--surface) ${fill}%)` : `border-color:${c.bg}`;
-  const sub = opts.sub || (done ? (r.score != null ? `${r.score}%` : 'Done') : part ? `${got}/${P.length}` : '');
+  const again = done ? lastTry(r) : null;
+  const sub = opts.sub || (again ? `↻${again.score != null ? `${again.score}%` : ''}` : done ? (r.score != null ? `${r.score}%` : 'Done') : part ? `${got}/${P.length}` : '');
   const cls = ['tile', done ? 'done' : '', part ? 'part' : '', recent ? 'recent' : '', opts.sel ? 'sel' : '', ui.form && ui.form.key === key && ui.form.ctx === opts.ctx ? 'editing' : ''].filter(Boolean).join(' ');
-  const label = `${compCode(k.s, k.p, k.v)} ${SERIES_BY_ID[k.ser].long} ${k.y}${done ? ', done' + (r.score != null ? `, ${r.score} percent` : '') : part ? `, ${got} of ${P.length} ${partWord(k.sp)} done` : ''}${opts.sel ? ', selected' : ''}${recent ? ', most recent' : ''}`;
+  const label = `${compCode(k.s, k.p, k.v)} ${SERIES_BY_ID[k.ser].long} ${k.y}${done ? ', done' + (r.score != null ? `, ${r.score} percent` : '') + (again ? `, done ${r.retakes.length + 1} times${again.score != null ? `, latest ${again.score} percent` : ''}` : '') : part ? `, ${got} of ${P.length} ${partWord(k.sp)} done` : ''}${opts.sel ? ', selected' : ''}${recent ? ', most recent' : ''}`;
   return `<button type="button" class="${cls}" style="${style};--glow:${c.bg}" data-act="${opts.act || 'tile'}" data-key="${key}" aria-label="${esc(label)}">
     <span class="t-code">${opts.code || compTail(k.s, k.p, k.v)}</span><span class="t-sub">${esc(sub)}</span>${opts.sel ? '<span class="t-check" aria-hidden="true"></span>' : ''}</button>`;
 }
@@ -1064,8 +1080,32 @@ function formHTML(key) {
   const linked = r ? !!r.date : true;
   const date = (r && r.date) || todayISO();
   const pct = obt !== '' && tot ? `${Math.round((obt / tot) * 100)}%` : (r && r.score != null && obt === '' ? `${r.score}%` : '');
+  // Attempt 2, 3… for a finished paper, plus one hidden row that "Do it again" opens.
+  let againHTML = '';
+  const tries = (r && r.retakes) || [];
+  if (RETAKES && r && r.done) {
+    const row = (a, i) => {
+      const aTot = a ? (a.tot != null ? a.tot : '') : tot;
+      const aObt = a && a.obt != null ? a.obt : '';
+      return `<div class="mf-try" data-i="${i}"${a ? '' : ' hidden'}>
+        <p class="mf-try-h">Attempt ${i + 2}<button type="button" class="link" data-act="try-del">Remove</button></p>
+        <div class="mf-marks">
+          <label class="fld"><span>Marks</span><input name="a_obt_${i}" inputmode="decimal" autocomplete="off" value="${aObt}"></label>
+          <label class="fld"><span>Out of</span><input name="a_tot_${i}" inputmode="decimal" autocomplete="off" value="${aTot}"></label>
+          <output class="mf-pct" aria-live="polite">${a && a.score != null ? `${a.score}%` : ''}</output>
+        </div>
+        <label class="fld mf-on"><span>Done on</span><input type="date" name="a_date_${i}" value="${(a && a.date) || todayISO()}"></label>
+        <p class="mf-cmp${a && a.score != null && r.score != null && a.score > r.score ? ' up' : ''}">${esc(tryCompare(r.score, a ? a.score : null))}</p>
+        <input type="hidden" name="a_keep_${i}" value="${a ? '1' : '0'}">
+      </div>`;
+    };
+    againHTML = `<div class="mf-again">${tries.map(row).join('')}${row(null, tries.length)}
+      <button type="button" class="btn small" data-act="try-add">Do it again</button>
+      ${tries.length ? '' : '<p class="fine">Done this paper again? Record your new marks here, next to your first attempt.</p>'}</div>`;
+  }
   return `<form class="mform" data-form="paper" data-key="${key}" novalidate>
     <p class="mf-title"><b>${compCode(k.s, k.p, k.v)}</b> ${SERIES_BY_ID[k.ser].long} ${k.y}</p>
+    ${RETAKES && r && r.done ? `<p class="mf-try-h mf-first"${tries.length ? '' : ' hidden'}>Attempt 1</p>` : ''}
     <div class="mf-marks">
       <label class="fld"><span>Marks</span><input name="obt" inputmode="decimal" autocomplete="off" value="${obt}"></label>
       <label class="fld"><span>Out of</span><input name="tot" inputmode="decimal" autocomplete="off" value="${tot}"></label>
@@ -1078,6 +1118,7 @@ function formHTML(key) {
       <input type="date" name="date" value="${date}" ${linked ? '' : 'disabled'} aria-label="Day to count it toward">
     </div>
     <p class="fine">Marks are optional. Untick the day for old papers you’re backfilling, so today’s numbers stay honest.</p>
+    ${againHTML}
     <div class="mf-act">
       <button class="btn primary" type="submit">${r ? 'Save' : 'Mark done'}</button>
       <button class="btn" type="button" data-act="form-cancel">Cancel</button>
@@ -2255,7 +2296,7 @@ function exportCSV() {
 }
 
 function exportLibCSV() {
-  const lines = [['subject', 'paper', 'component', 'year', 'series', 'variant', 'marks', 'out_of', 'score_percent', 'counted_on_day', 'sections_done'].join(',')];
+  const lines = [['subject', 'paper', 'component', 'year', 'series', 'variant', 'marks', 'out_of', 'score_percent', 'counted_on_day', 'sections_done', 'later_attempts'].join(',')];
   const keys = Object.keys(state.lib).sort((a, b) => {
     const A = parseKey(a), B = parseKey(b);
     return ALL_SP.indexOf(A.sp) - ALL_SP.indexOf(B.sp) || B.y - A.y || A.ser.localeCompare(B.ser) || A.v - B.v;
@@ -2264,7 +2305,8 @@ function exportLibCSV() {
     const p = parseKey(k), r = state.lib[k];
     const P = partsOf(p.sp);
     const secs = P ? (r.done ? 'all' : P.filter((x) => partsDone(k, r).includes(x.id)).map((x) => x.name).join('; ')) : '';
-    lines.push([SUBJ[p.s].name, paperOf(p.s, p.p).n, compCode(p.s, p.p, p.v), p.y, SERIES_BY_ID[p.ser].long, p.v, r.marksObtained, r.marksTotal, r.score, r.done ? r.date : null, secs].map(csvCell).join(','));
+    lines.push([SUBJ[p.s].name, paperOf(p.s, p.p).n, compCode(p.s, p.p, p.v), p.y, SERIES_BY_ID[p.ser].long, p.v, r.marksObtained, r.marksTotal, r.score, r.done ? r.date : null, secs,
+      (r.retakes || []).map((a, i) => `Attempt ${i + 2}: ${a.obt != null ? `${a.obt}/${a.tot}` : 'no marks'}${a.score != null ? ` (${a.score}%)` : ''}${a.date ? ` on ${a.date}` : ''}`).join('; ')].map(csvCell).join(','));
   }
   download(`paper-library-${todayISO()}.csv`, lines.join('\n'), 'text/csv');
 }
@@ -2297,6 +2339,13 @@ function readImport(obj) {
     const num = (v) => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
     const rec = { done: !!r.done, marksObtained: num(r.marksObtained), marksTotal: num(r.marksTotal), score: num(r.score), date: r.date || null };
     if (!r.done) rec.parts = parts;
+    if (Array.isArray(r.retakes)) {
+      const tries = r.retakes.filter((a) => a && typeof a === 'object').slice(0, 20).map((a) => {
+        const o = num(a.obt), t = num(a.tot);
+        return { obt: o, tot: o == null ? null : t, score: o != null ? pctOf(o, t) : num(a.score), date: /^\d{4}-\d{2}-\d{2}$/.test(a.date) ? a.date : null };
+      });
+      if (tries.length) rec.retakes = tries;
+    }
     if (r.markedAt) rec.markedAt = Number(r.markedAt);
     recs[`p/${k}`] = rec;
   }
@@ -2551,6 +2600,27 @@ document.addEventListener('click', (ev) => {
   const d = el.dataset;
 
   if (act === 'sheet-bg') { if (ev.target === el) closeSheet(); return; }
+  // Open a new attempt row or remove one, without redrawing the form (so typed marks stay).
+  if (act === 'try-add' || act === 'try-del') {
+    const f = el.closest('form');
+    if (act === 'try-add') {
+      const row = f.querySelector('.mf-try[hidden]');
+      if (!row) return;
+      row.hidden = false;
+      row.querySelector('input[name^="a_keep_"]').value = '1';
+      const first = f.querySelector('.mf-first');
+      if (first) first.hidden = false;
+      el.hidden = true;
+      row.querySelector('input[name^="a_obt_"]').focus();
+    } else {
+      const row = el.closest('.mf-try');
+      row.hidden = true;
+      row.querySelector('input[name^="a_keep_"]').value = '0';
+      const next = row.nextElementSibling;
+      if (!next || !next.classList.contains('mf-try')) f.querySelector('[data-act="try-add"]').hidden = false;
+    }
+    return;
+  }
   if (el.disabled) return;
 
   switch (act) {
@@ -2886,10 +2956,33 @@ function submitPaperForm(f) {
   const P = partsOf(k.sp);
   const parts = P ? [...f.querySelectorAll('input[name="part"]:checked')].map((i) => i.value) : null;
   if (P && !parts.length) return fail(`Tick the ${partWord(k.sp)} you’ve done.`);
-  const isNew = savePaper(key, { obt, tot, date, parts });
+  let again;
+  const prevTries = (state.lib[key] && state.lib[key].retakes) || [];
+  if (RETAKES && state.lib[key] && state.lib[key].done) {
+    again = [];
+    for (const row of f.querySelectorAll('.mf-try')) {
+      const i = row.dataset.i;
+      if (F.namedItem(`a_keep_${i}`).value !== '1') continue;
+      const aObt = numOrNull(F.namedItem(`a_obt_${i}`).value), aTot = numOrNull(F.namedItem(`a_tot_${i}`).value);
+      const at = `Attempt ${Number(i) + 2}: `;
+      if (Number.isNaN(aObt) || Number.isNaN(aTot)) return fail(`${at}marks need to be numbers.`);
+      if (aObt != null && aTot == null) return fail(`${at}add what it was out of, or clear the marks.`);
+      if (aTot != null && aTot <= 0) return fail(`${at}“out of” needs to be more than zero.`);
+      if (aObt != null && aTot != null && aObt > aTot) return fail(`${at}marks can’t be more than the total.`);
+      if (aObt != null && aObt < 0) return fail(`${at}marks can’t be negative.`);
+      again.push({ obt: aObt, tot: aObt == null ? null : aTot, score: pctOf(aObt, aTot), date: F.namedItem(`a_date_${i}`).value || todayISO() });
+    }
+  }
+  const isNew = savePaper(key, { obt, tot, date, parts, again });
   ui.form = null;
   commit();
   const whole = !P || parts.length === P.length;
+  const added = again && again.length > prevTries.length ? again[again.length - 1] : null;
+  if (added) {
+    const cmp = tryCompare(state.lib[key].score, added.score);
+    toast(`Attempt ${again.length + 1} saved${added.score != null ? `: ${added.score}%` : ''}${cmp ? `, ${cmp.charAt(0).toLowerCase()}${cmp.slice(1)}` : ''}.`);
+    return;
+  }
   toast(!whole ? `${paperName(key)}: ${P.filter((x) => parts.includes(x.id)).map((x) => x.short).join(', ')} done.`
     : isNew ? `${compCode(k.s, k.p, k.v)} marked done${date ? `, counted on ${fmtDate(date, 'dm')}` : ''}.` : 'Saved.');
 }
@@ -2919,6 +3012,18 @@ document.addEventListener('input', (ev) => {
   const t = ev.target;
   if (t.classList.contains('t-in')) { onTargetInput(t); return; }
   const f = t.form;
+  if (f && f.dataset.form === 'paper' && /^a_(obt|tot)_/.test(t.name)) {
+    const row = t.closest('.mf-try'), i = row.dataset.i;
+    const o = numOrNull(f.elements.namedItem(`a_obt_${i}`).value), tt = numOrNull(f.elements.namedItem(`a_tot_${i}`).value);
+    const sc = o != null && tt && !Number.isNaN(o) && !Number.isNaN(tt) ? Math.round((o / tt) * 100) : null;
+    row.querySelector('.mf-pct').textContent = sc != null ? `${sc}%` : '';
+    const r = state.lib[f.dataset.key];
+    const cmpEl = row.querySelector('.mf-cmp');
+    cmpEl.textContent = tryCompare(r && r.score, sc);
+    cmpEl.classList.toggle('up', sc != null && r && r.score != null && sc > r.score);
+    f.querySelector('.mf-err').hidden = true;
+    return;
+  }
   if (f && f.dataset.form === 'paper') {
     const obt = numOrNull(f.elements.namedItem('obt').value), tot = numOrNull(f.elements.namedItem('tot').value);
     const out = f.querySelector('.mf-pct');
