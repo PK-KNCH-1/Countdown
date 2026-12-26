@@ -408,7 +408,7 @@ function stPracHTML(s, sec) {
     const opts = q.opts ? `<ol class="st-opts" type="A">${q.opts.map((o, i) => `<li class="${shown && i === q.a ? 'right' : ''}">${o}</li>`).join('')}</ol>` : '';
     const ans = shown ? `<div class="st-ans">${q.opts ? `<p><b>Answer: ${'ABCD'[q.a]}</b></p>` : ''}${q.m || ''}</div>
       <div class="st-mark"><span>Your mark</span>${[['Wrong', 0], ['Partly', 1], ['Right', 2]].map(([t, g]) => `<button class="${r && r.g === g ? 'on' : ''}" data-act="st-prmark" data-id="${esc(q.id)}" data-s="${s}" data-sec="${esc(sec)}" data-g="${g}">${t}</button>`).join('')}</div>` : `<button class="btn small" data-act="st-prshow" data-id="${esc(q.id)}">Show answer</button>`;
-    return `<li class="st-pq"><div class="st-pq-h"><span class="st-lvl">${q.lvl === 'E' ? 'E' : 'C'}</span>${q.marks ? `<span class="fine">${plural(q.marks, 'mark')}</span>` : ''}${r ? `<span class="st-done ${r.g === 2 ? 'good' : r.g === 1 ? 'mid' : 'low'}">${['Wrong', 'Partly', 'Right'][r.g]}</span>` : ''}</div><div class="st-pq-q">${q.q}</div>${opts}${ans}</li>`;
+    return `<li class="st-pq"><div class="st-pq-h"><span class="st-lvl${q.lvl === 'E' ? ' e' : ''}">${q.lvl === 'E' ? 'E' : 'C'}</span>${q.marks ? `<span class="fine">${plural(q.marks, 'mark')}</span>` : ''}${r ? `<span class="st-done ${r.g === 2 ? 'good' : r.g === 1 ? 'mid' : 'low'}">${['Wrong', 'Partly', 'Right'][r.g]}</span>` : ''}</div><div class="st-pq-q">${q.q}</div>${opts}${ans}</li>`;
   }).join('')}</ol></section>`;
 }
 

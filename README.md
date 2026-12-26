@@ -13,6 +13,8 @@ between devices through a small Supabase database.
 | `data.js` | Exam data only: subjects, timetable, which past-paper variants exist |
 | `sync.js` | Local record store and cloud sync |
 | `app.js` | Everything you see and do: Stats, Paper Library, Calendar, Goals, Targets, Sync |
+| `study.js` | Study tab: syllabus map per subject, readiness per section, what to study next, weak-topic quiz, notes, practice questions and past-paper parts by topic |
+| `study/` | Per subject: `<s>.js` syllabus map and exam weights, `<s>-q.js` past-paper part references (no question text), `notes-<s>.js` notes, `prac-<s>.js` original practice questions. Built by the build scripts kept with the project files |
 | `quiz.js` | Quiz engine: daily multiple-choice quiz (scheduling, marking), written definitions, browse sheet, and the Chemistry picture deck (cation, anion and flame tests, solubility) |
 | `qn-phys.js`, `qn-chem.js`, `qn-bio.js`, `qn-maths.js` | Quiz decks generated from the revision notes — pure-memory cards only (formulas, units and values, laws and rules, tests and equations, short facts) and the definitions the syllabus asks for word for word, each with its multiple-choice options |
 | `qn-econ.js` | Economics quiz deck: definitions, formulas and lists, generated from the Economics notes |
@@ -70,3 +72,15 @@ and choose **Merge** to add it, or **Replace** to make your data match the file 
 Any static host works. This copy is published with GitHub Pages. A scheduled GitHub
 Action (`.github/workflows/keepalive.yml`) calls the database every few days so the
 free Supabase project is never paused for inactivity.
+
+## Study
+
+The Study tab ties the syllabus, your quiz, your Paper Library and past-paper questions together.
+
+- **Readiness per syllabus section** blends quiz cards in that section, past-paper parts you mark, whole papers you log (spread over the sections each paper tested), practice questions you mark and how sure you say you feel. With little evidence it stays near 40% and says so.
+- **What to study next** ranks sections by exam weight (share of marks in 2021–2026 papers), how far from ready you are, how often examiners report trouble and how close the exam is. "Core first" puts sections made of Core points ahead.
+- **Quiz my weak topics** builds a quiz session from the weakest sections.
+- **Past-paper parts** are references only (paper, part, marks, Core/Extended, difficulty). Each opens in your private question finder on claude.ai; you record your marks here.
+- **Notes and practice questions** are original, written for this app, with credit to Cambridge for syllabus headings and exam data.
+
+Study records: `pq/<paper>/<part>`, `pr/<id>`, `sr/<subject>/<section>`, `ss/cfg`. A test copy lives in `beta/` with its own browser storage.
