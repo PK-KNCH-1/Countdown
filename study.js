@@ -1,0 +1,527 @@
+/* Countdown — Study: the syllabus map, your readiness per syllabus section, what to do next, and
+   past-paper practice by topic.
+
+   Where things come from:
+   - study/<subject>.js: the syllabus (Cambridge International, quoted with credit), how many marks each section
+     earned in the 2021–2026 papers (exam weight), which quiz cards belong to which section, and the marks per
+     section in every past paper. study/<subject>-q.js: a reference for every past-paper question part (paper,
+     part, marks, Core/Extended, difficulty). No Cambridge question wording is in this app: the questions
+     themselves open in your private question finder.
+   - study/notes-<subject>.js (notes per section) and study/prac-<subject>.js (original practice questions,
+     written for this app) load when they exist.
+
+   Your records (synced like everything else):
+     pq/<paper>/<part> = { s: marks you got, m: marks, sec, d: date }   a past-paper part you marked
+     pr/<id>           = { g: 2 right | 1 partly | 0 wrong, sec, d }      an original practice question
+     sr/<subj>/<sec>   = { c: 0–3, d }                                    how sure you feel about a section
+     ss/cfg            = { core: true }                                   Core points first
+
+   Readiness of a section blends every piece of evidence: quiz cards (your Leitner box and last answer), past-paper
+   parts you marked, whole papers in the Paper Library (spread over the sections that paper tested), practice
+   questions and your own rating. With little evidence it stays near the middle and says so. Priority is
+   exam weight × how far from ready × a boost when examiners often report trouble there, and Core sections come
+   first while that setting is on. */
+
+const ST = (() => {
+  const M = {}, Q = {}, N = {}, P = {};
+  const waiting = {};
+  const ORDER = ['chem', 'phys', 'bio', 'maths', 'econ', 'ict', 'eng', 'tamil'];
+  function load(s, d) {
+    d.sid = s;
+    d.cardsBySec = {};
+    for (const [id, sec] of Object.entries(d.cards || {})) (d.cardsBySec[sec] = d.cardsBySec[sec] || []).push(id);
+    d.secIds = Object.keys(d.secs);
+    for (const k of d.secIds) {
+      const x = d.secs[k];
+      const core = x.p.filter((p) => p[1] === 'C').length;
+      x.core = x.p.length ? core / x.p.length : 1;
+    }
+    M[s] = d;
+  }
+  const loadQ = (s, refs) => { Q[s] = refs; done(`q-${s}`); };
+  const loadNotes = (s, notes) => { N[s] = notes; done(`n-${s}`); };
+  const loadPrac = (s, list) => { P[s] = list; done(`p-${s}`); };
+  function done(key) { (waiting[key] || []).forEach((f) => f()); delete waiting[key]; }
+  /* Load a subject's extra file once; resolves when it is there (or failed). */
+  function need(kind, s) {
+    const have = kind === 'q' ? Q : kind === 'n' ? N : P;
+    if (have[s]) return Promise.resolve(true);
+    const file = kind === 'q' ? `study/${s}-q.js` : kind === 'n' ? `study/notes-${s}.js` : `study/prac-${s}.js`;
+    const key = `${kind}-${s}`;
+    return new Promise((res) => {
+      const first = !waiting[key];
+      (waiting[key] = waiting[key] || []).push(() => res(true));
+      if (!first) return;
+      const el = document.createElement('script');
+      el.src = `${file}?v=${ST_V}`;
+      el.onerror = () => { have[s] = have[s] || (kind === 'q' ? {} : kind === 'n' ? {} : []); done(key); };
+      document.head.appendChild(el);
+    });
+  }
+  return { M, Q, N, P, ORDER, load, loadQ, loadNotes, loadPrac, need };
+})();
+const ST_V = 24;
+
+/* ───────────── evidence and readiness ───────────── */
+
+const stSubjects = () => ST.ORDER.filter((s) => ST.M[s] && SUBJ[s]);
+const stCfg = () => ({ core: !(state.sset && state.sset.core === false) });
+const STS = { 'FM': 'm', 'MJ': 's', 'ON': 'w' };
+const SER_NAME = { m: 'Feb/March', s: 'May/June', w: 'Oct/Nov' };
+
+/* The Paper Library key (chem_p4_2023_MJ_2) as a bank paper code (0620_s23_42). */
+function stPaperCode(key) {
+  const k = parseKey(key), S = SUBJ[k.s];
+  if (!S || !ST.M[k.s]) return null;
+  const p = paperOf(k.s, k.p);
+  const code = ST.M[k.s].code;
+  return `${code}_${STS[k.ser]}${String(k.y).slice(2)}_${p.n}${k.v}`;
+}
+
+/* Cards of a section: the map from the notes, plus any card whose chapter maps there (e.g. the Chemistry tests deck). */
+function stCardsOf(s, sec) {
+  const d = ST.M[s];
+  if (!d || typeof QZ === 'undefined') return [];
+  if (!d._cards) {
+    d._cards = {};
+    for (const c of QZ.CARDS) {
+      if (c.s !== s) continue;
+      const k = d.cards[c.id] || d.chs[String(c.ch)];
+      if (k) (d._cards[k] = d._cards[k] || []).push(c.id);
+    }
+    for (const x of QZ.DEFS) {
+      if (x.s !== s) continue;
+      const k = d.cards[x.id] || d.chs[String(x.ch)];
+      if (k) (d._defs = d._defs || {}, d._defs[k] = d._defs[k] || []).push(x.id);
+    }
+  }
+  return d._cards[sec] || [];
+}
+const stDefsOf = (s, sec) => { stCardsOf(s, sec); return (ST.M[s]._defs || {})[sec] || []; };
+
+/* How well a quiz record shows you know a card, 0–1. */
+function stCardScore(r) {
+  if (!r) return null;
+  if (r.g === 0) return 0.15;
+  if (r.g === 1) return 0.5;
+  return Math.min(1, 0.55 + 0.1 * (r.b || 1));
+}
+
+let stCache = null;
+function stInvalidate() { stCache = null; }
+
+/* Evidence for every section of every subject: { s: { sec: { w, x, quiz:{seen,tot,known}, pq:{got,max,n}, lib, pr, sr } } } */
+function stEvidence() {
+  if (stCache) return stCache;
+  const E = {};
+  for (const s of stSubjects()) {
+    const d = ST.M[s];
+    E[s] = {};
+    for (const sec of d.secIds) E[s][sec] = { w: 0, x: 0, quiz: { seen: 0, tot: 0, known: 0 }, pq: { got: 0, max: 0, n: 0 }, lib: 0, pr: { n: 0, ok: 0 }, sr: null };
+    // quiz cards
+    for (const sec of d.secIds) {
+      const e = E[s][sec];
+      const ids = stCardsOf(s, sec).concat(stDefsOf(s, sec));
+      e.quiz.tot = ids.length;
+      for (const id of ids) {
+        const sc = stCardScore(state.quiz[id]);
+        if (sc == null) continue;
+        e.quiz.seen++; if (sc >= 0.75) e.quiz.known++;
+        e.w += 0.5; e.x += 0.5 * sc;
+      }
+    }
+    // whole papers in the library: spread the score over the sections that paper tested
+    for (const [key, r] of Object.entries(state.lib)) {
+      if (!key.startsWith(`${s}_`) || r.score == null) continue;
+      const code = stPaperCode(key);
+      const ps = code && d.papers[code];
+      if (!ps) continue;
+      const tot = Object.values(ps).reduce((a, b) => a + b, 0) || 1;
+      for (const [sec, mk] of Object.entries(ps)) {
+        if (!E[s][sec]) continue;
+        const w = Math.min(3, 6 * mk / tot);
+        E[s][sec].w += w; E[s][sec].x += w * (r.score / 100); E[s][sec].lib++;
+      }
+    }
+  }
+  // past-paper parts you marked
+  for (const [k, r] of Object.entries(state.pq)) {
+    const code = k.split('/')[0];
+    const s = stSubjects().find((x) => code.startsWith(ST.M[x].code + '_'));
+    if (!s || !r || !E[s][r.sec] || !r.m) continue;
+    const e = E[s][r.sec];
+    e.pq.got += r.s; e.pq.max += r.m; e.pq.n++;
+    const w = Math.min(4, 0.6 * r.m);
+    e.w += w; e.x += w * (r.s / r.m);
+  }
+  for (const r of Object.values(state.pr)) {
+    const s = r && r.subj;
+    if (!s || !E[s] || !E[s][r.sec]) continue;
+    const e = E[s][r.sec];
+    e.pr.n++; if (r.g === 2) e.pr.ok++;
+    e.w += 1; e.x += r.g / 2;
+  }
+  for (const [k, r] of Object.entries(state.srate)) {
+    const [s, sec] = k.split('/');
+    if (!E[s] || !E[s][sec] || !r || r.c == null) continue;
+    E[s][sec].sr = r.c;
+    E[s][sec].w += 1; E[s][sec].x += [0.1, 0.4, 0.7, 0.9][r.c];
+  }
+  stCache = E;
+  return E;
+}
+
+/* Readiness 0–1 (prior 0.4 with weight 1), how sure we are, and priority. */
+function stSec(s, sec) {
+  const e = stEvidence()[s][sec], x = ST.M[s].secs[sec];
+  const ready = (0.4 + e.x) / (1 + e.w);
+  const known = e.w >= 1.5;
+  const cfg = stCfg();
+  const lvl = cfg.core ? 0.55 + 0.9 * x.core : 1;
+  // Exam weight relative to an average section of the same subject, so subjects with few big sections don't swamp the rest.
+  const rel = Math.sqrt((x.w + 0.2) / (100 / ST.M[s].secIds.length));
+  const pri = rel * (1 - ready) * (1 + 0.6 * x.er) * lvl * (known ? 1 : 0.85);
+  return { e, x, ready, known, pri };
+}
+function stSubjReady(s) {
+  const d = ST.M[s];
+  let w = 0, r = 0, seen = 0;
+  for (const sec of d.secIds) { const S = stSec(s, sec); const ww = d.secs[sec].w + 0.05; w += ww; r += ww * S.ready; if (S.known) seen++; }
+  return { ready: w ? r / w : 0, seen, total: d.secIds.length };
+}
+function stDaysTo(s) {
+  const t = todayISO();
+  const x = EXAMS.find((e) => e.s === s && e.date >= t);
+  if (!x) return null;
+  return { days: Math.round((dateObj(x.date) - dateObj(t)) / 864e5), x };
+}
+/* Sections to work on next, across subjects (or one), most urgent first. */
+function stNext(subjects, n = 6) {
+  const out = [];
+  for (const s of subjects) {
+    const dt = stDaysTo(s);
+    const urg = dt ? 1 + 25 / (dt.days + 5) : 0.8;
+    for (const sec of ST.M[s].secIds) {
+      const S = stSec(s, sec);
+      if (ST.M[s].secs[sec].w < 0.3 && !S.e.quiz.tot) continue;
+      out.push({ s, sec, ...S, score: S.pri * urg });
+    }
+  }
+  out.sort((a, b) => b.score - a.score);
+  if (subjects.length < 2) return out.slice(0, n);
+  // Mix subjects: at most two from one subject in the first n, unless nothing else is left.
+  const pick = [], per = {};
+  for (const x of out) { if ((per[x.s] || 0) < 2) { pick.push(x); per[x.s] = (per[x.s] || 0) + 1; } if (pick.length >= n) break; }
+  return pick.length >= n ? pick : pick.concat(out.filter((x) => !pick.includes(x))).slice(0, n);
+}
+const stPct = (r) => Math.round(r * 100);
+const stTone = (S) => (!S.known ? 'unk' : S.ready >= 0.75 ? 'good' : S.ready >= 0.5 ? 'mid' : 'low');
+const STONE_WORD = { unk: 'Not enough to go on', good: 'Strong', mid: 'Getting there', low: 'Weak' };
+
+/* What to do in a section, as buttons. */
+function stActions(s, sec, S, small) {
+  const b = [];
+  const cards = stCardsOf(s, sec);
+  const notes = ST.M[s].notes && ST.M[s].notes.includes(sec);
+  const prac = (ST.M[s].prac || {})[sec] || 0;
+  if (notes) b.push(`<button class="btn${small ? ' small' : ''}" data-act="st-sec" data-s="${s}" data-sec="${esc(sec)}" data-tab2="notes">Read notes</button>`);
+  if (cards.length) b.push(`<button class="btn${small ? ' small' : ''}" data-act="st-quiz" data-s="${s}" data-sec="${esc(sec)}">Quiz ${Math.min(10, cards.length)} card${cards.length === 1 ? '' : 's'}</button>`);
+  if (prac) b.push(`<button class="btn${small ? ' small' : ''}" data-act="st-sec" data-s="${s}" data-sec="${esc(sec)}" data-tab2="prac">Practice questions</button>`);
+  if (ST.M[s].secs[sec].q) b.push(`<button class="btn${small ? ' small' : ''}" data-act="st-sec" data-s="${s}" data-sec="${esc(sec)}" data-tab2="past">Past-paper parts</button>`);
+  return b.join('');
+}
+
+/* ───────────── weak-topic quiz ───────────── */
+
+/* Up to n quiz cards from the weakest sections: cards you got wrong or partly first, then new ones, then the rest. */
+function stWeakCards(subjects, n = 15) {
+  const secs = stNext(subjects, 40).filter((x) => stCardsOf(x.s, x.sec).length);
+  const out = [];
+  const t = todayISO();
+  for (const x of secs) {
+    const ids = stCardsOf(x.s, x.sec).filter((id) => QZ.BY_ID[id]);
+    const rank = (id) => { const r = state.quiz[id]; return !r ? 1 : r.g === 0 ? 0 : r.g === 1 ? 0.5 : r.d <= t ? 1.5 : 2 + (r.b || 0); };
+    const pick = QZ.shuffle(ids.slice()).sort((a, b) => rank(a) - rank(b)).filter((id) => rank(id) < 5).slice(0, 4);
+    for (const id of pick) { if (out.length < n && !out.includes(id)) out.push(id); }
+    if (out.length >= n) break;
+  }
+  return out;
+}
+function stStartWeakQuiz(subjects) {
+  const ids = stWeakCards(subjects && subjects.length ? subjects : stSubjects());
+  if (!ids.length) { toast('No quiz cards for your weakest sections yet. Try past-paper parts instead.'); return; }
+  ui.tab = 'quiz'; ui.qzMode = 'quiz';
+  qzStart(ids);
+}
+
+/* ───────────── rendering ───────────── */
+
+function stRing(r, tone, size = 54) {
+  const R = size / 2 - 5, C = 2 * Math.PI * R;
+  return `<svg class="st-ring ${tone}" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${R}" class="bg"/><circle cx="${size / 2}" cy="${size / 2}" r="${R}" class="fg" stroke-dasharray="${(C * r).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/><text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle">${stPct(r)}</text></svg>`;
+}
+const stBar = (S) => `<span class="st-bar ${stTone(S)}" aria-hidden="true"><i style="width:${S.known ? stPct(S.ready) : 0}%"></i></span>`;
+const stWeight = (w) => `<span class="st-w" title="Share of exam marks, 2021–2026"><i style="width:${Math.min(100, w * 6)}%"></i></span>`;
+
+function renderStudy() {
+  const el = $('#v-study');
+  if (!el) return;
+  const V = ui.st || {};
+  if (V.s && ST.M[V.s]) el.innerHTML = V.sec && ST.M[V.s].secs[V.sec] ? stSecHTML(V.s, V.sec) : stSubjHTML(V.s);
+  else el.innerHTML = stHomeHTML();
+  if (V.s && V.sec && (V.tab2 || 'learn') === 'past') stFillPast();
+}
+
+function stHomeHTML() {
+  const subs = stSubjects();
+  const next = stNext(subs, 6);
+  const cfg = stCfg();
+  const plan = next.map((x, i) => {
+    const d = ST.M[x.s], sx = d.secs[x.sec];
+    const why = !x.known ? 'little evidence yet' : `${stPct(x.ready)}% ready`;
+    return `<li class="st-plan-i">
+      <button class="st-plan-h" data-act="st-sec" data-s="${x.s}" data-sec="${esc(x.sec)}"><span class="st-dot" style="--sc:${col(x.s).bg}"></span><span class="st-plan-t"><b>${esc(SUBJ[x.s].name)} ${esc(x.sec)}</b> ${esc(sx.n)}</span><span class="st-plan-m">${sx.w.toFixed(1)}% of marks · ${why}${sx.er >= 0.5 ? ' · examiners report trouble' : ''}</span></button>
+      <div class="btn-row">${stActions(x.s, x.sec, x, true)}</div></li>`;
+  }).join('');
+  const cards = subs.map((s) => {
+    const R = stSubjReady(s), dt = stDaysTo(s);
+    const weak = stNext([s], 2);
+    const tone = R.seen < 3 ? 'unk' : R.ready >= 0.75 ? 'good' : R.ready >= 0.5 ? 'mid' : 'low';
+    return `<li><button class="st-subj" data-act="st-subj" data-s="${s}" style="--sc:${col(s).bg}">
+      ${stRing(R.ready, tone)}
+      <span class="st-subj-t"><b>${esc(SUBJ[s].name)}</b><small>${dt ? `${dt.days === 0 ? 'Exam today' : `${plural(dt.days, 'day')} to ${esc(dt.x.code)}`}` : 'No exam on the timetable'} · ${R.seen}/${R.total} sections with evidence</small>
+      ${weak.length ? `<small class="st-weak">Next: ${weak.map((w) => esc(ST.M[s].secs[w.sec].n)).join('; ')}</small>` : ''}</span></button></li>`;
+  }).join('');
+  const quizSubs = subs.filter((s) => QZ.CARDS.some((c) => c.s === s));
+  return `<section class="block st-hero">
+      <h2 class="h">What to study next</h2>
+      <p class="fine">Picked from how much each syllabus section scores in past papers, how ready you are there (from your quiz, papers and marked questions), how often examiners report trouble, and how close the exam is.${cfg.core ? ' Core points come first.' : ''}</p>
+      <ol class="st-plan">${plan}</ol>
+      <div class="btn-row"><button class="btn primary" data-act="st-weakquiz">Quiz my weak topics</button>
+        <button class="btn" role="switch" aria-checked="${cfg.core}" data-act="st-core">${cfg.core ? 'Core first: on' : 'Core first: off'}</button></div>
+    </section>
+    <section class="block">
+      <h3 class="h">Subjects</h3>
+      <ul class="st-subjs">${cards}</ul>
+      <p class="fine">The ring is your readiness across the whole syllabus, weighted by exam marks. It starts near 40 and moves as you quiz, mark past-paper parts, log papers and rate yourself.</p>
+    </section>
+    ${stCreditHTML()}`;
+}
+
+function stCreditHTML(s) {
+  const one = s && ST.M[s];
+  const links = (one ? [s] : stSubjects()).map((x) => `<a href="${esc(ST.M[x].cambridge)}" target="_blank" rel="noopener">${esc(SUBJ[x].name)} ${esc(ST.M[x].code)}</a>`).join(' · ');
+  return `<p class="fine st-credit">Syllabus headings and learning points are quoted from the Cambridge International syllabuses, and exam weights come from Cambridge past papers 2021–2026. Past papers, mark schemes and syllabuses: © Cambridge University Press &amp; Assessment, at ${links}. Notes and practice questions in this app are our own.</p>`;
+}
+
+function stSubjHTML(s) {
+  const d = ST.M[s], R = stSubjReady(s), dt = stDaysTo(s);
+  const sort = ui.stSort || 'syl';
+  const byTopic = {};
+  for (const sec of d.secIds) (byTopic[d.secs[sec].t] = byTopic[d.secs[sec].t] || []).push(sec);
+  const row = (sec) => {
+    const S = stSec(s, sec), x = d.secs[sec];
+    const ce = x.core >= 0.999 ? 'Core' : x.core <= 0.001 ? 'Extended' : 'Core + Extended';
+    return `<li><button class="st-row" data-act="st-sec" data-s="${s}" data-sec="${esc(sec)}">
+      <span class="st-row-t"><b>${esc(sec)}</b> ${esc(x.n)}<small>${ce}${x.er >= 0.5 ? ' · examiners report trouble' : ''}</small></span>
+      <span class="st-row-w">${stWeight(x.w)}<small>${x.w.toFixed(1)}%</small></span>
+      <span class="st-row-r">${stBar(S)}<small>${S.known ? `${stPct(S.ready)}%` : '—'}</small></span></button></li>`;
+  };
+  let body;
+  if (sort === 'pri') {
+    body = `<ul class="st-rows">${d.secIds.slice().sort((a, b) => stSec(s, b).pri - stSec(s, a).pri).map(row).join('')}</ul>`;
+  } else {
+    body = Object.keys(byTopic).sort((a, b) => Number(a) - Number(b)).map((t) => `<h3 class="st-topic">${esc(t)} ${esc(d.topics[t] || '')}</h3><ul class="st-rows">${byTopic[t].map(row).join('')}</ul>`).join('');
+  }
+  return `<div class="detail-head"><button class="back" data-act="st-home"><span aria-hidden="true">‹</span> Study</button><h2 class="h">${esc(SUBJ[s].name)} ${esc(d.code)}</h2></div>
+    <section class="block st-shead" style="--sc:${col(s).bg}">
+      ${stRing(R.ready, R.seen < 3 ? 'unk' : R.ready >= 0.75 ? 'good' : R.ready >= 0.5 ? 'mid' : 'low', 64)}
+      <div><p><b>${stPct(R.ready)}% ready</b> across ${d.secIds.length} sections, weighted by exam marks.</p>
+      <p class="fine">${dt ? `${plural(dt.days, 'day')} to ${esc(dt.x.code)} ${esc(dt.x.title)} (${fmtDate(dt.x.date)}).` : ''} ${R.seen} sections have enough evidence to judge.</p>
+      <div class="btn-row">${QZ.CARDS.some((c) => c.s === s) ? `<button class="btn small primary" data-act="st-weakquiz" data-s="${s}">Quiz weak ${esc(SUBJ[s].name)} topics</button>` : ''}<a class="btn small" href="${esc(d.finder)}" target="_blank" rel="noopener">Open question finder</a></div></div>
+    </section>
+    <div class="qz-seg st-sort" role="radiogroup" aria-label="Order"><button role="radio" aria-checked="${sort === 'syl'}" class="${sort === 'syl' ? 'on' : ''}" data-act="st-sort" data-v="syl">Syllabus order</button><button role="radio" aria-checked="${sort === 'pri'}" class="${sort === 'pri' ? 'on' : ''}" data-act="st-sort" data-v="pri">Most urgent first</button></div>
+    <section class="block st-list"><p class="fine st-legend"><span>Section</span><span>Exam marks</span><span>Ready</span></p>${body}</section>
+    ${stCreditHTML(s)}`;
+}
+
+function stSecHTML(s, sec) {
+  const d = ST.M[s], x = d.secs[sec], S = stSec(s, sec), e = S.e;
+  const tab = ui.st.tab2 || 'learn';
+  const ev = [];
+  if (e.quiz.tot) ev.push(`Quiz: ${e.quiz.known} of ${e.quiz.tot} cards known${e.quiz.seen < e.quiz.tot ? `, ${e.quiz.tot - e.quiz.seen} not met yet` : ''}`);
+  if (e.pq.n) ev.push(`Past-paper parts: ${e.pq.got}/${e.pq.max} marks over ${plural(e.pq.n, 'part')}`);
+  if (e.lib) ev.push(`Whole papers logged that test it: ${e.lib}`);
+  if (e.pr.n) ev.push(`Practice questions: ${e.pr.ok} of ${e.pr.n} right`);
+  const notes = d.notes && d.notes.includes(sec);
+  const prac = (d.prac || {})[sec] || 0;
+  const tabs = [['learn', 'Syllabus'], notes ? ['notes', 'Notes'] : null, prac ? ['prac', `Practice (${prac})`] : null, x.q ? ['past', `Past papers (${x.q})`] : null].filter(Boolean);
+  let body = '';
+  if (tab === 'notes') body = stNotesHTML(s, sec);
+  else if (tab === 'prac') body = stPracHTML(s, sec);
+  else if (tab === 'past') body = '<div id="stPast"><p class="fine">Loading the question list…</p></div>';
+  else body = stLearnHTML(s, sec, S);
+  const rate = e.sr;
+  return `<div class="detail-head"><button class="back" data-act="st-subj" data-s="${s}"><span aria-hidden="true">‹</span> ${esc(SUBJ[s].name)}</button><h2 class="h">${esc(sec)} ${esc(x.n)}</h2></div>
+    <section class="block st-secsum" style="--sc:${col(s).bg}">
+      <div class="st-secnums"><div><b>${S.known ? `${stPct(S.ready)}%` : '—'}</b><span>${STONE_WORD[stTone(S)]}</span></div><div><b>${x.w.toFixed(1)}%</b><span>of exam marks</span></div><div><b>${x.q}</b><span>past-paper parts</span></div></div>
+      ${stBar(S)}
+      ${ev.length ? `<ul class="st-ev">${ev.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="fine">No evidence yet. Quiz it, try some past-paper parts, or rate yourself below.</p>'}
+      ${x.er >= 0.5 ? '<p class="fine st-warn">Examiners often comment on mistakes here. Read the examiner notes under each answer in the finder.</p>' : ''}
+      <div class="st-rate"><span>How sure do you feel?</span>${['Not started', 'Shaky', 'OK', 'Confident'].map((t, i) => `<button class="${rate === i ? 'on' : ''}" aria-pressed="${rate === i}" data-act="st-rate" data-s="${s}" data-sec="${esc(sec)}" data-c="${i}">${t}</button>`).join('')}</div>
+    </section>
+    <div class="qz-seg st-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="st-tab2" data-v="${k}">${esc(t)}</button>`).join('')}</div>
+    ${body}
+    ${stCreditHTML(s)}`;
+}
+
+function stLearnHTML(s, sec, S) {
+  const x = ST.M[s].secs[sec];
+  const cards = stCardsOf(s, sec), defs = stDefsOf(s, sec);
+  const pts = x.p.map((p) => `<li class="${p[1] === 'E' ? 'ext' : ''}"><span class="st-lvl">${p[1] === 'E' ? 'E' : 'C'}</span>${esc(p[2])}</li>`).join('');
+  return `<section class="block"><h3 class="h">What the syllabus asks</h3>
+      <ol class="st-pts">${pts}</ol>
+      <p class="fine">C: Core, everyone sits it. E: Extended only.</p></section>
+    <section class="block"><h3 class="h">Practise</h3>
+      <p class="fine">${cards.length ? `${plural(cards.length, 'quiz card')} cover this section${defs.length ? `, ${plural(defs.length, 'definition')} among them` : ''}.` : 'No quiz cards cover this section yet.'}</p>
+      <div class="btn-row">${stActions(s, sec, S)}</div></section>`;
+}
+
+function stNotesHTML(s, sec) {
+  const n = ST.N[s];
+  if (!n) { ST.need('n', s).then(() => { if (ui.tab === 'study') renderStudy(); }); return '<section class="block"><p class="fine">Loading notes…</p></section>'; }
+  const html = n[sec];
+  if (!html) return '<section class="block"><p class="fine">No notes for this section yet.</p></section>';
+  return `<section class="block st-notes">${html}</section>`;
+}
+
+/* Original practice questions: written for this app. Each is { id, sec, lvl, q (html), opts?, a (index or model answer html), m (mark points html), marks }. */
+function stPracHTML(s, sec) {
+  const list = ST.P[s];
+  if (!list) { ST.need('p', s).then(() => { if (ui.tab === 'study') renderStudy(); }); return '<section class="block"><p class="fine">Loading practice questions…</p></section>'; }
+  const qs = list.filter((q) => q.sec === sec);
+  if (!qs.length) return '<section class="block"><p class="fine">No practice questions for this section yet.</p></section>';
+  const open = ui.stOpen || {};
+  return `<section class="block"><p class="fine">Original questions in the exam’s style, written for this app. Try each on paper, then check and mark yourself.</p><ol class="st-prac">${qs.map((q) => {
+    const r = state.pr[q.id];
+    const shown = open[q.id];
+    const opts = q.opts ? `<ol class="st-opts" type="A">${q.opts.map((o, i) => `<li class="${shown && i === q.a ? 'right' : ''}">${o}</li>`).join('')}</ol>` : '';
+    const ans = shown ? `<div class="st-ans">${q.opts ? `<p><b>Answer: ${'ABCD'[q.a]}</b></p>` : ''}${q.m || ''}</div>
+      <div class="st-mark"><span>Your mark</span>${[['Wrong', 0], ['Partly', 1], ['Right', 2]].map(([t, g]) => `<button class="${r && r.g === g ? 'on' : ''}" data-act="st-prmark" data-id="${esc(q.id)}" data-s="${s}" data-sec="${esc(sec)}" data-g="${g}">${t}</button>`).join('')}</div>` : `<button class="btn small" data-act="st-prshow" data-id="${esc(q.id)}">Show answer</button>`;
+    return `<li class="st-pq"><div class="st-pq-h"><span class="st-lvl">${q.lvl === 'E' ? 'E' : 'C'}</span>${q.marks ? `<span class="fine">${plural(q.marks, 'mark')}</span>` : ''}${r ? `<span class="st-done ${r.g === 2 ? 'good' : r.g === 1 ? 'mid' : 'low'}">${['Wrong', 'Partly', 'Right'][r.g]}</span>` : ''}</div><div class="st-pq-q">${q.q}</div>${opts}${ans}</li>`;
+  }).join('')}</ol></section>`;
+}
+
+/* Past-paper parts of a section: references only, each opening in the private finder. */
+function stFillPast() {
+  const { s, sec } = ui.st;
+  ST.need('q', s).then(() => {
+    const box = $('#stPast');
+    if (!box || ui.st.s !== s || ui.st.sec !== sec) return;
+    box.outerHTML = stPastHTML(s, sec);
+  });
+}
+const stPartKey = (code, part) => `pq/${code}/${part}`;
+function stPastHTML(s, sec) {
+  const refs = (ST.Q[s] || {})[sec] || [];
+  const f = ui.stPast || { mine: true, lvl: '', diff: '', todo: true, n: 15 };
+  ui.stPast = f;
+  // The components you sit (Paper Library papers), e.g. 2, 4 and 6 for Extended sciences.
+  const mine = new Set((SUBJ[s].papers || []).map((p) => String(p.n)));
+  let list = refs.filter((r) => (!f.mine || mine.has(r[0].split('_')[2][0])) && (!f.lvl || r[3] === f.lvl) && (!f.diff || (f.diff === 'easy' ? r[4] <= 2 : f.diff === 'mid' ? r[4] === 3 : r[4] >= 4)));
+  const doneN = refs.filter((r) => state.pq[stPartKey(r[0], r[1])]).length;
+  if (f.todo) list = list.filter((r) => !state.pq[stPartKey(r[0], r[1])]);
+  // newest first; within a paper keep question order
+  list = list.slice().sort((a, b) => b[0].slice(6, 8).localeCompare(a[0].slice(6, 8)) || 'wsm'.indexOf(a[0][5]) - 'wsm'.indexOf(b[0][5]) || a[0].localeCompare(b[0]) || a[1].localeCompare(b[1], undefined, { numeric: true }));
+  const shown = list.slice(0, f.n);
+  const seg = (k, opts) => `<div class="qz-seg">${opts.map(([v, t]) => `<button class="${String(f[k]) === String(v) ? 'on' : ''}" aria-pressed="${String(f[k]) === String(v)}" data-act="st-pf" data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div>`;
+  const items = shown.map((r) => {
+    const [code, part, mk, lv, df] = r;
+    const [, se, cv] = code.split('_');
+    const rec = state.pq[stPartKey(code, part)];
+    const link = `${ST.M[s].finder}#q-${code.replace(/_/g, '-')}-${part.replace(/[()]+/g, '-').replace(/-+$/, '').replace(/-+/g, '-')}`;
+    const btn = (t, v) => `<button class="${rec && rec.s === v ? 'on' : ''}" data-act="st-pq" data-s="${s}" data-sec="${esc(sec)}" data-code="${esc(code)}" data-part="${esc(part)}" data-m="${mk}" data-v="${v}">${t}</button>`;
+    const half = Math.max(1, Math.round(mk / 2));
+    return `<li class="st-pp${rec ? ' done' : ''}">
+      <a class="st-pp-l" href="${esc(link)}" target="_blank" rel="noopener"><b>20${esc(se.slice(1))} ${SER_NAME[se[0]]} · ${esc(ST.M[s].code)}/${esc(cv)} · Q${esc(part)}</b>
+      <small>${plural(mk, 'mark')} · ${lv === 'E' ? 'Extended' : 'Core'} · difficulty ${df} of 5</small></a>
+      <div class="st-mark"><span>Marks</span>${btn('0', 0)}${mk > 2 ? btn(String(half), half) : mk === 2 ? btn('1', 1) : ''}${btn(String(mk), mk)}${rec && ![0, half, mk].includes(rec.s) ? `<button class="on">${rec.s}</button>` : ''}</div></li>`;
+  }).join('');
+  return `<section class="block" id="stPast">
+    <p class="fine">Tap a question to open it in your private question finder (sign in to Claude), answer it on paper, check the mark scheme there, then record your marks here. ${doneN ? `${doneN} of ${refs.length} parts marked.` : `${refs.length} parts from 2021–2026.`}</p>
+    <div class="st-filters">${seg('mine', [[true, `Your papers (${[...mine].join(', ')})`], [false, 'All papers']])}${seg('lvl', [['C', 'Core'], ['E', 'Extended'], ['', 'Both']])}${seg('diff', [['easy', 'Easier'], ['mid', 'Medium'], ['hard', 'Harder'], ['', 'Any']])}${seg('todo', [[true, 'Not marked'], [false, 'All']])}</div>
+    ${items ? `<ul class="st-pps">${items}</ul>` : '<p class="fine">No parts match these filters.</p>'}
+    ${list.length > shown.length ? `<button class="btn small" data-act="st-pmore">Show more (${list.length - shown.length} left)</button>` : ''}
+  </section>`;
+}
+
+/* A small tile on the Stats page. */
+function studyTile() {
+  if (!stSubjects().length) return '';
+  const next = stNext(stSubjects(), 3);
+  return `<section class="wt" data-act="go" data-tab="study" aria-label="Study next. Open the Study tab.">${tileHead('Study next', 'data-act="go" data-tab="study"')}
+    <ul class="st-tile">${next.map((x) => `<li><span class="st-dot" style="--sc:${col(x.s).bg}"></span><span><b>${esc(SUBJ[x.s].name)}</b> ${esc(ST.M[x.s].secs[x.sec].n)}</span></li>`).join('')}</ul></section>`;
+}
+
+/* ───────────── actions ───────────── */
+
+function studyGo(st, opts = {}) {
+  ui.st = st;
+  if (st && st.sec) ui.stPast = null;
+  stInvalidate();
+  renderStudy();
+  if (!opts.keepScroll) window.scrollTo({ top: 0 });
+}
+
+function studyClick(el, act, d) {
+  switch (act) {
+    case 'st-home': studyGo({}); break;
+    case 'st-subj': studyGo({ s: d.s }); break;
+    case 'st-sec':
+      if (ui.tab !== 'study') { ui.tab = 'study'; renderChrome(); }
+      studyGo({ s: d.s, sec: d.sec, tab2: d.tab2 || 'learn' });
+      break;
+    case 'st-tab2': ui.st.tab2 = d.v; renderStudy(); break;
+    case 'st-sort': ui.stSort = d.v; renderStudy(); break;
+    case 'st-core': setRec('ss/cfg', { core: !stCfg().core }); stInvalidate(); commit(); break;
+    case 'st-weakquiz': stStartWeakQuiz(d.s ? [d.s] : null); break;
+    case 'st-quiz': {
+      const ids = QZ.shuffle(stCardsOf(d.s, d.sec).filter((id) => QZ.BY_ID[id]));
+      const rank = (id) => { const r = state.quiz[id]; return !r ? 1 : r.g === 0 ? 0 : r.g === 1 ? 0.5 : 2 + (r.b || 0); };
+      const pick = ids.sort((a, b) => rank(a) - rank(b)).slice(0, 10);
+      if (!pick.length) { toast('No quiz cards for this section.'); break; }
+      ui.tab = 'quiz'; ui.qzMode = 'quiz';
+      qzStart(pick);
+      break;
+    }
+    case 'st-rate': {
+      const k = `sr/${d.s}/${d.sec}`, c = Number(d.c);
+      setRec(k, state.srate[`${d.s}/${d.sec}`] && state.srate[`${d.s}/${d.sec}`].c === c ? null : { c, d: todayISO() });
+      stInvalidate(); commit({ noRender: true }); renderStudy();
+      break;
+    }
+    case 'st-pq': {
+      const k = stPartKey(d.code, d.part), v = Number(d.v);
+      const cur = state.pq[k];
+      setRec(k, cur && cur.s === v ? null : { s: v, m: Number(d.m), sec: d.sec, d: todayISO() });
+      stInvalidate(); commit({ noRender: true });
+      const y = window.scrollY; renderStudy(); window.scrollTo({ top: y });
+      break;
+    }
+    case 'st-pf': {
+      const f = ui.stPast; f[d.k] = d.k === 'todo' || d.k === 'mine' ? d.v === 'true' : d.v; f.n = 15;
+      const y = window.scrollY; renderStudy(); window.scrollTo({ top: y });
+      break;
+    }
+    case 'st-pmore': { ui.stPast.n += 15; const y = window.scrollY; renderStudy(); window.scrollTo({ top: y }); break; }
+    case 'st-prshow': ui.stOpen = { ...(ui.stOpen || {}), [d.id]: true }; { const y = window.scrollY; renderStudy(); window.scrollTo({ top: y }); } break;
+    case 'st-prmark': {
+      const cur = state.pr[d.id], g = Number(d.g);
+      setRec(`pr/${d.id}`, cur && cur.g === g ? null : { g, sec: d.sec, subj: d.s, d: todayISO() });
+      stInvalidate(); commit({ noRender: true });
+      const y = window.scrollY; renderStudy(); window.scrollTo({ top: y });
+      break;
+    }
+    default: break;
+  }
+}

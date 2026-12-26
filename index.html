@@ -19,8 +19,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="katex/katex.min.css?v=23">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="katex/katex.min.css?v=24">
+<link rel="stylesheet" href="style.css?v=24">
 <script>
   // Apply the theme before first paint so the page never flashes the wrong colours.
   (function () {
@@ -52,6 +52,7 @@
 <nav class="tabs" aria-label="Sections">
   <div class="tabs-in">
     <button data-act="go" data-tab="stats" class="tab">Stats</button>
+    <button data-act="go" data-tab="study" class="tab">Study</button>
     <button data-act="go" data-tab="calendar" class="tab">Calendar</button>
     <button data-act="go" data-tab="quiz" class="tab">Quiz</button>
     <button data-act="go" data-tab="goals" class="tab">Goals</button>
@@ -62,6 +63,7 @@
 
 <main id="main">
   <section class="view" id="v-stats" data-view="stats" aria-label="Stats"></section>
+  <section class="view" id="v-study" data-view="study" aria-label="Study" hidden></section>
   <section class="view" id="v-calendar" data-view="calendar" aria-label="Calendar" hidden></section>
   <section class="view" id="v-quiz" data-view="quiz" aria-label="Quiz" hidden></section>
   <section class="view" id="v-goals" data-view="goals" aria-label="Goals" hidden></section>
@@ -75,16 +77,25 @@
 <div id="sheetRoot"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 
-<script src="config.js?v=23"></script>
-<script src="data.js?v=23"></script>
-<script src="sync.js?v=23"></script>
-<script src="quiz.js?v=23"></script>
-<script src="qn-phys.js?v=23"></script>
-<script src="qn-chem.js?v=23"></script>
-<script src="qn-bio.js?v=23"></script>
-<script src="qn-maths.js?v=23"></script>
-<script src="qn-econ.js?v=23"></script>
-<script src="qn-ict.js?v=23"></script>
-<script src="app.js?v=23"></script>
+<script src="config.js?v=24"></script>
+<script src="data.js?v=24"></script>
+<script src="sync.js?v=24"></script>
+<script src="quiz.js?v=24"></script>
+<script src="qn-phys.js?v=24"></script>
+<script src="qn-chem.js?v=24"></script>
+<script src="qn-bio.js?v=24"></script>
+<script src="qn-maths.js?v=24"></script>
+<script src="qn-econ.js?v=24"></script>
+<script src="qn-ict.js?v=24"></script>
+<script src="study.js?v=24"></script>
+<script src="study/chem.js?v=24"></script>
+<script src="study/phys.js?v=24"></script>
+<script src="study/bio.js?v=24"></script>
+<script src="study/maths.js?v=24"></script>
+<script src="study/econ.js?v=24"></script>
+<script src="study/ict.js?v=24"></script>
+<script src="study/eng.js?v=24"></script>
+<script src="study/tamil.js?v=24"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>

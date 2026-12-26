@@ -647,6 +647,7 @@ function qzHomeHTML() {
       <div class="qz-streakrow"><span class="qz-streak">${streak ? `${streak}-day streak` : 'Finish today’s quiz to start a streak'}</span>
         <span class="qz-days" aria-label="Last 14 days">${last14.map((d) => { const r = state.qdays[d]; return `<i class="${r && r.done ? 'on' : r && r.n ? 'part' : ''}${d === todayISO() ? ' today' : ''}" title="${fmtDate(d)}${r ? `: ${r.c || 0}/${r.n}` : ''}"></i>`; }).join('')}</span></div>
     </section>
+    ${typeof stWeakCards === 'function' && stSubjects().length ? `<section class="block qz-weak"><p><b>Weak topics</b></p><p class="fine">15 cards from the syllabus sections you’re weakest in, weighted by how much they score in the exam${stCfg().core ? ', Core first' : ''}. It works out your weak spots from this quiz, your past papers and the questions you mark in Study.</p><div class="btn-row"><button class="btn" data-act="st-weakquiz">Quiz my weak topics</button><button class="btn" data-act="go" data-tab="study">Open Study</button></div></section>` : ''}
     <details class="block qz-how"${state.qdays[todayISO()] || Object.keys(state.qdays).length > 3 ? '' : ' open'}>
       <summary>How to use it</summary>
       <ol>

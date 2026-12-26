@@ -152,7 +152,7 @@ const swatch = (sId, pId) => `<i class="sw" style="background:${col(sId, pId).bg
 
 /* ───────────── state, rebuilt from the record store ───────────── */
 
-let state = { entries: {}, targets: {}, lib: {}, goals: {}, tsel: {}, quiz: {}, qdays: {}, qset: null, units: {}, ucustom: {}, uhide: {} };
+let state = { entries: {}, targets: {}, lib: {}, goals: {}, tsel: {}, quiz: {}, qdays: {}, qset: null, units: {}, ucustom: {}, uhide: {}, pq: {}, pr: {}, srate: {}, sset: null };
 let derived = { doneBySp: {}, keysBySp: {}, recentKey: null };
 
 function applyRec(k, v) {
@@ -165,6 +165,11 @@ function applyRec(k, v) {
   else if (kind === 'q') { if (v == null) delete state.quiz[rest]; else state.quiz[rest] = v; }
   else if (kind === 'qd') { if (v == null) delete state.qdays[rest]; else state.qdays[rest] = v; }
   else if (kind === 'qs') { if (rest === 'cfg') state.qset = v == null ? null : v; }
+  // Study: past-paper parts you marked, original practice questions, how sure you feel per section, settings.
+  else if (kind === 'pq') { if (v == null) delete state.pq[rest]; else state.pq[rest] = v; }
+  else if (kind === 'pr') { if (v == null) delete state.pr[rest]; else state.pr[rest] = v; }
+  else if (kind === 'sr') { if (v == null) delete state.srate[rest]; else state.srate[rest] = v; }
+  else if (kind === 'ss') { if (rest === 'cfg') state.sset = v == null ? null : v; }
   else if (kind === 'u' || kind === 'uc' || kind === 'uh') {
     // Revision tracker: u/<subject>/<unit> status, uc/ units added by hand, uh/ units hidden from the list.
     const j = rest.indexOf('/');
@@ -187,12 +192,13 @@ function applyRec(k, v) {
 }
 
 function rebuild() {
-  state = { entries: {}, targets: {}, lib: {}, goals: {}, tsel: {}, quiz: {}, qdays: {}, qset: null, units: {}, ucustom: {}, uhide: {} };
+  state = { entries: {}, targets: {}, lib: {}, goals: {}, tsel: {}, quiz: {}, qdays: {}, qset: null, units: {}, ucustom: {}, uhide: {}, pq: {}, pr: {}, srate: {}, sset: null };
   for (const [k, r] of Object.entries(Store.rec)) if (r && r.v !== null) applyRec(k, r.v);
   derive();
 }
 
 function derive() {
+  if (typeof stInvalidate === 'function') stInvalidate();
   const doneBySp = {}, keysBySp = {};
   let recentKey = null, recentT = 0;
   for (const [k, r] of Object.entries(state.lib)) {
@@ -483,13 +489,14 @@ function render(opts = {}) {
   else if (v === 'calendar') renderCalendar();
   else if (v === 'goals') renderGoals();
   else if (v === 'quiz') renderQuiz();
+  else if (v === 'study') renderStudy();
   else if (v === 'targets') renderTargets();
   else if (v === 'data') renderData();
 }
 
 function renderAll() {
   renderChrome();
-  renderStats(); renderCalendar(); renderQuiz(); renderGoals(); renderTargets(); renderData();
+  renderStats(); renderCalendar(); renderStudy(); renderQuiz(); renderGoals(); renderTargets(); renderData();
 }
 
 function renderChrome() {
@@ -559,7 +566,7 @@ function renderStats() {
     return;
   }
   el.innerHTML = `${syncBannerHTML()}
-    <div class="dash">${[schoolTile(), progressTile(), revisionTile(), goalsTile(), quizTile(), weekTile(), overviewTile(), examsTile()].join('')}</div>
+    <div class="dash">${[schoolTile(), studyTile(), progressTile(), revisionTile(), goalsTile(), quizTile(), weekTile(), overviewTile(), examsTile()].join('')}</div>
     ${PREVIEW ? '' : '<div class="print-row"><button class="btn small" data-act="print">Print or save as PDF</button></div>'}`;
 }
 
@@ -2487,6 +2494,7 @@ function doPrint() {
 
 function go(tab, opts = {}) {
   if (tab === 'stats' && ui.tab === 'stats' && ui.statsView) { closeStatsView(); return; }
+  if (tab === 'study' && ui.tab === 'study' && ui.st && ui.st.s) { studyGo({}); return; }
   if (tab !== 'stats' && ui.statsView) {
     ui.statsView = null; ui.lib = null; ui.form = null;
     if (history.state && history.state.cd === 'detail') { ignoreNextPop = true; history.back(); }
@@ -2905,6 +2913,7 @@ document.addEventListener('click', (ev) => {
       break;
     default:
       if (act.startsWith('qz-') || act.startsWith('qd-')) quizClick(el, act, d);
+      else if (act.startsWith('st-')) studyClick(el, act, d);
       break;
   }
 });
