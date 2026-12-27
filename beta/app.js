@@ -502,7 +502,13 @@ function renderAll() {
 function renderChrome() {
   $$('.view').forEach((el) => { el.hidden = el.dataset.view !== ui.tab; });
   $$('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false'));
-  $('#heroBody').innerHTML = heroHTML();
+  const extra = ['goals', 'targets', 'data'].includes(ui.tab);
+  const more = $('.tab-more'); if (more) { more.setAttribute('aria-current', extra ? 'page' : 'false'); more.classList.toggle('on', extra); }
+  const menu = $('#tabMenu'); if (menu) { menu.hidden = true; more && more.setAttribute('aria-expanded', 'false'); }
+  document.body.dataset.tab = ui.tab;
+  const full = ui.tab === 'stats' && !ui.statsView;
+  document.body.classList.toggle('hero-compact', !full);
+  $('#heroBody').innerHTML = full ? heroHTML() : heroMiniHTML();
   document.body.classList.toggle('qz-focus', ui.tab === 'quiz' && !!(ui.qz && ui.qz.active));
   renderSyncPill();
 }
@@ -877,6 +883,14 @@ function heroSchoolHTML() {
   if (n > 30) return '';
   const when = n === 0 ? 'today' : n === 1 ? `tomorrow, ${fmtDate(sd)}` : `in ${n} days, ${fmtDate(sd)}`;
   return `<button class="hero-school" data-act="stats-open" data-v="school"><b>${esc(schoolSet(SCHOOL_BY_DATE[sd][0]).name)}</b> ${when}: ${esc(schoolDaySummary(sd))}</button>`;
+}
+
+/* One line on every tab but Home, so the page itself starts near the top. */
+function heroMiniHTML() {
+  const list = nextExams();
+  if (!list.length) return '';
+  const nx = list[0], d = daysUntil(nx.date);
+  return `<button class="hero-mini" data-act="go" data-tab="stats"><b>${d === 0 ? 'Today' : plural(d, 'day')}</b> to ${esc(SUBJ[nx.s].name)} ${esc(nx.title)}</button>`;
 }
 
 function heroHTML() {
@@ -2891,6 +2905,11 @@ document.addEventListener('click', (ev) => {
     case 'import-replace': confirmTap(el, () => doImport(ui.sheet.recs, true), 'Tap again to replace everything'); break;
     case 'theme': setTheme(d.v); break;
     case 'theme-toggle': setTheme(isDark() ? 'light' : 'dark'); break;
+    case 'tab-more': {
+      const m = $('#tabMenu'); m.hidden = !m.hidden; el.setAttribute('aria-expanded', String(!m.hidden));
+      if (!m.hidden) setTimeout(() => document.addEventListener('click', function off(e) { if (!e.target.closest('.tab-more, #tabMenu')) { m.hidden = true; el.setAttribute('aria-expanded', 'false'); } document.removeEventListener('click', off); }), 0);
+      break;
+    }
     case 'disconnect':
       confirmTap(el, async () => {
         if (Store.dirty.size) await Sync.syncNow();
