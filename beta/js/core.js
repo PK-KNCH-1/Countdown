@@ -28,8 +28,10 @@ const hash = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.char
 const SUBJ = Object.fromEntries(SUBJECTS.map((s) => [s.id, s]));
 const ORDER = ['chem', 'phys', 'bio', 'maths', 'econ', 'ict', 'eng', 'tamil'];
 const SHORT = { chem: 'Chemistry', phys: 'Physics', bio: 'Biology', maths: 'Maths', econ: 'Economics', ict: 'ICT', eng: 'English', tamil: 'Tamil' };
-const subjColor = (s) => `hsl(${SUBJ[s].hue} 52% 46%)`;
-const subjTint = (s) => `hsl(${SUBJ[s].hue} 60% 50% / .12)`;
+/* Each subject has a traditional mineral pigment: moss, persimmon, indigo, wisteria, gold, plum, bamboo, kite brown. */
+const PIGMENT = { bio: '#6E7F3C', chem: '#C0682F', phys: '#3D5A80', ict: '#7B6A9B', maths: '#C9962B', econ: '#8E3B4F', tamil: '#4E8B76', eng: '#7A4A35' };
+const subjColor = (s) => PIGMENT[s] || `hsl(${SUBJ[s].hue} 40% 42%)`;
+const subjTint = (s) => `color-mix(in srgb, ${subjColor(s)} 14%, transparent)`;
 const paperOf = (s, p) => SUBJ[s].papers.find((x) => x.id === p);
 const SER_LONG = { FM: 'Feb/March', MJ: 'May/June', ON: 'Oct/Nov' };
 const SER_LETTER = { m: 'FM', s: 'MJ', w: 'ON' };
@@ -246,12 +248,14 @@ function daysAway() {
   return n >= 60 ? 0 : n - 1;   // full days with nothing before today
 }
 const totalXP = () => { let n = 0; for (const d of new Set([...Object.keys(state.act), ...Object.keys(state.qdays)])) n += dayXP(d); return n; };
-const LEVELS = [['Hatchling', 0], ['Explorer', 150], ['Survivor', 500], ['Voyager', 1200], ['Deep diver', 2500], ['Moss master', 4500], ['Unbreakable', 7500]];
+/* Levels are the places real tardigrades survive, from a garden puddle to open space. */
+const LEVELS = [['Puddle', 0, 'Where every water bear starts.'], ['Moss', 150, 'Damp moss: the home tardigrades love most.'], ['Riverbed', 500, 'Cold, fast water. Grady holds on.'],
+  ['Glacier', 1200, 'Frozen for years and still alive.'], ['Deep sea', 2500, 'Crushing pressure, no light, no problem.'], ['Volcano', 4500, 'Near boiling and still going.'], ['Outer space', 7500, 'Tardigrades have survived open space. So can you.']];
 function level() {
   const x = totalXP(); let i = 0;
   while (i < LEVELS.length - 1 && x >= LEVELS[i + 1][1]) i++;
   const next = LEVELS[i + 1];
-  return { i, name: LEVELS[i][0], x, next: next ? next[1] : null, from: LEVELS[i][1] };
+  return { i, name: LEVELS[i][0], line: LEVELS[i][2], x, next: next ? next[1] : null, nextName: next ? next[0] : null, from: LEVELS[i][1] };
 }
 
 /* ---------- mistakes ---------- */

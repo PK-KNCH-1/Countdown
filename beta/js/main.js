@@ -15,5 +15,8 @@
   await Packs.ready;
   if (h.startsWith('#duel=')) { openDuel(h.slice(1)); }
   else App.render();
+  const refresh = () => { if (['practice', 'packs', 'today', 'learn'].includes(App.route[0]) && !$('input:focus, textarea:focus')) App.rerender(); };
+  setTimeout(() => Packs.autoload(refresh), 1500);
+  Sync.onChange(() => { if (Sync.status === 'ok' && !Packs.auto.busy && Packs.auto.available !== false) Packs.autoload(refresh); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

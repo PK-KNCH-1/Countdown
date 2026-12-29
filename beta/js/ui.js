@@ -58,6 +58,7 @@ const App = {
     if (this._lastPath !== location.hash) { window.scrollTo(0, 0); this._lastPath = location.hash; }
     try { S.after && S.after(r.slice(1)); } catch (e) { console.error(e); }
     fillImages(main);
+    requestAnimationFrame(() => { initBooks(main); initDecks(main); });
   },
   rerender() { const y = window.scrollY; this._lastPath = location.hash; this.render(); window.scrollTo(0, y); },
   sheet(html) {
@@ -110,3 +111,121 @@ function applyTheme() {
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+/* ---------- the book: long content turns sideways in pages, never a long scroll ---------- */
+function book(inner, key = '', cls = '') {
+  return `<div class="book ${cls}" data-key="${esc(key)}"><div class="book-flow">${inner}</div>
+    <div class="book-nav" hidden><button class="icon-btn" data-act="book-turn" data-d="-1" aria-label="Previous page">${icon('back')}</button><span class="book-dots"></span><button class="icon-btn" data-act="book-turn" data-d="1" aria-label="Next page">${icon('chev')}</button></div></div>`;
+}
+App.bookPos = {};
+function layoutBook(b) {
+  const f = b.querySelector('.book-flow'), nav = b.querySelector('.book-nav');
+  const wide = window.innerWidth >= 960;
+  const rect = b.getBoundingClientRect();
+  let bottom = window.innerHeight - (wide || document.body.classList.contains('focus-mode') ? 0 : (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tab-h')) || 64));
+  const after = b.parentElement && [...b.parentElement.children].slice([...b.parentElement.children].indexOf(b) + 1).reduce((a, el) => a + (getComputedStyle(el).position === 'fixed' ? 0 : el.getBoundingClientRect().height + 8), 0);
+  const h = Math.max(220, Math.floor(bottom - rect.top - 44 - (after || 0) - (wide ? 24 : 10)));
+  f.style.height = `${h}px`;
+  const w = f.clientWidth; const cols = Number(b.dataset.cols) || (w >= 1040 ? 3 : w >= 660 ? 2 : 1);
+  f.style.columnCount = cols;
+  const step = w + 32;
+  const count = () => Math.max(1, Math.round((f.scrollWidth + 32) / step));
+  const n = count();
+  nav.hidden = n <= 1;
+  const dots = nav.querySelector('.book-dots');
+  const draw = () => {
+    const i = Math.round(f.scrollLeft / step), N = count();
+    dots.innerHTML = N <= 9 ? Array.from({ length: N }, (_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('') : `${i + 1} / ${N}`;
+    nav.querySelector('[data-d="-1"]').disabled = i <= 0; nav.querySelector('[data-d="1"]').disabled = i >= N - 1;
+    if (b.dataset.key) App.bookPos[b.dataset.key] = i;
+  };
+  b._step = step; b._draw = draw;
+  const start = b.dataset.key && App.bookPos[b.dataset.key] ? Math.min(App.bookPos[b.dataset.key], n - 1) : 0;
+  f.scrollLeft = start * step;
+  draw();
+  let t; let touching = false;
+  const snap = () => { const i = Math.round(f.scrollLeft / step); f.scrollTo({ left: i * step, behavior: 'smooth' }); };
+  f.onscroll = () => { draw(); clearTimeout(t); t = setTimeout(() => { if (!touching) snap(); }, 110); };
+  f.ontouchstart = () => { touching = true; }; f.ontouchend = () => { touching = false; clearTimeout(t); t = setTimeout(snap, 60); };
+}
+function initBooks(root) { $$('.book', root).forEach(layoutBook); }
+Actions['book-turn'] = (d, el) => {
+  const b = el.closest('.book'); const f = b.querySelector('.book-flow');
+  const i = Math.round(f.scrollLeft / b._step) + Number(d.d);
+  f.scrollTo({ left: Math.max(0, i) * b._step, behavior: 'smooth' });
+};
+let _rz; window.addEventListener('resize', () => { clearTimeout(_rz); _rz = setTimeout(() => initBooks(document), 150); });
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const b = $('.book'); if (!b || b.querySelector('.book-nav').hidden) return;
+  Actions['book-turn']({ d: e.key === 'ArrowRight' ? 1 : -1 }, b.querySelector('.book-nav button'));
+});
+
+/* ---------- the deck: a few cards side by side, with tabs ---------- */
+function deck(cards, key) {
+  const cur = Math.min(App.ui['deck-' + key] || 0, cards.length - 1);
+  return `<div class="deck" data-key="${key}"><div class="deck-tabs" role="tablist">${cards.map((c, i) => `<button role="tab" aria-pressed="${i === cur}" data-act="deck-tab" data-i="${i}">${c.tab}${c.n != null ? `<span class="n">${c.n}</span>` : ''}</button>`).join('')}</div>
+    <div class="deck-track">${cards.map((c) => `<div class="deck-card">${c.html}</div>`).join('')}</div></div>`;
+}
+function initDecks(root) {
+  for (const d of $$('.deck', root)) {
+    const tr = d.querySelector('.deck-track'); const key = d.dataset.key; const tabs = $$('.deck-tabs button', d);
+    const cur = App.ui['deck-' + key] || 0;
+    if (cur) tr.scrollLeft = tr.children[cur] ? tr.children[cur].offsetLeft - tr.offsetLeft : 0;
+    tr.onscroll = () => {
+      const w = tr.children[0] ? tr.children[0].getBoundingClientRect().width + 12 : 1;
+      const i = Math.round(tr.scrollLeft / w); App.ui['deck-' + key] = i;
+      tabs.forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+    };
+  }
+}
+Actions['deck-tab'] = (dt, el) => {
+  const d = el.closest('.deck'); const tr = d.querySelector('.deck-track'); const i = Number(dt.i);
+  App.ui['deck-' + d.dataset.key] = i;
+  tr.scrollTo({ left: tr.children[i].offsetLeft - tr.offsetLeft, behavior: 'smooth' });
+  $$('.deck-tabs button', d).forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+};
+
+/* ---------- crafted progress marks ---------- */
+/* Daily goal as an ensō, the brush circle: an open loop that the ink fills as points come in. */
+function enso(r, size = 74) {
+  const c = size / 2, rad = c - 7;
+  const path = (rr, a0, a1) => { const p = (a) => [c + rr * Math.cos(a), c + rr * Math.sin(a)]; const [x0, y0] = p(a0), [x1, y1] = p(a1); return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${rr} ${rr} 0 1 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+  const a0 = -Math.PI * 0.42, a1 = a0 + Math.PI * 1.86;
+  const len = rad * Math.PI * 1.86, done = clamp(r, 0, 1);
+  const off = (len * (1 - done)).toFixed(1);
+  return `<svg class="enso${done >= 1 ? ' done' : ''}" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true">
+    <path class="base" d="${path(rad, a0, a1)}" stroke-width="6"/>
+    <path class="ink" d="${path(rad, a0, a1)}" stroke-width="6.5" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${off}" filter="url(#brush)"/>
+    <path class="ink thin" d="${path(rad - 2.6, a0 + .05, a1 - .1)}" stroke-width="1.6" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${off}" filter="url(#brush)"/></svg>`;
+}
+/* The week as seven seals: a stamped seal for every day you studied. */
+function weekSeals(t) {
+  const L = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  return `<div class="seals">${Array.from({ length: 7 }, (_, i) => addDays(t, i - 6)).map((d) => {
+    const on = activeDay(d), rot = ((parseInt(d.slice(8), 10) * 37) % 11) - 5;
+    return `<span class="seal${on ? ' on' : ''}${d === t ? ' today' : ''}" style="${on ? `transform:rotate(${rot}deg)` : ''}" title="${fmtDate(d)}">${L[new Date(d + 'T12:00').getDay()]}</span>`; }).join('')}</div>`;
+}
+/* Engraved line pictures for each habitat level. */
+const HABITAT_ART = [
+  '<ellipse cx="16" cy="21" rx="12" ry="4"/><ellipse cx="16" cy="21" rx="6" ry="1.8"/><path d="M16 6c2.5 3.4 4 5.6 4 7.6a4 4 0 0 1-8 0c0-2 1.5-4.2 4-7.6Z"/>',
+  '<path d="M3 25h26"/><path d="M6 25c0-4 1.5-7 3-9M9 25c0-5 2-9 4-11M13 25c0-4 1-6 2-8M17 25c0-6 2-10 5-12M21 25c0-4 1.5-7 3-8M25 25c0-3 1-5 2-6"/><circle cx="22" cy="13" r="1"/><circle cx="13" cy="14" r="1"/>',
+  '<path d="M3 12c3-2 5-2 8 0s5 2 8 0 5-2 10 0"/><path d="M3 17c3-2 5-2 8 0s5 2 8 0 5-2 10 0"/><ellipse cx="9" cy="25" rx="5" ry="2.6"/><ellipse cx="20" cy="25.5" rx="6" ry="2.2"/>',
+  '<path d="M2 26 11 9l5 7 4-5 10 15Z"/><path d="M11 9l-2 6 3 1M20 11l1 4"/><path d="M8 26l3-5 3 5"/>',
+  '<path d="M3 8c3-2 5-2 8 0s5 2 8 0 5-2 10 0"/><circle cx="10" cy="16" r="1.6"/><circle cx="14" cy="21" r="1"/><circle cx="21" cy="15" r="2.2"/><path d="M3 27c4-3 8-3 13-1s9 1 13-1"/>',
+  '<path d="M4 27 12 13h8l8 14Z"/><path d="M12 13c1 2 3 2 4 0s3-2 4 0"/><path d="M14 8c0-2 2-3 2-5M18 9c0-2 2-2 2-4"/>',
+  '<circle cx="16" cy="16" r="7"/><ellipse cx="16" cy="16" rx="14" ry="4.5" transform="rotate(-18 16 16)"/><circle cx="5" cy="6" r=".8"/><circle cx="27" cy="7" r="1"/><circle cx="25" cy="27" r=".8"/>',
+];
+const habitatIcon = (i) => `<span class="hb-ic"><svg viewBox="0 0 32 32" aria-hidden="true">${HABITAT_ART[i] || HABITAT_ART[0]}</svg></span>`;
+function habitatHTML(lv) {
+  const r = lv.next ? (lv.x - lv.from) / (lv.next - lv.from) : 1;
+  return `<button class="habitat" data-act="levels" aria-label="Levels">${habitatIcon(lv.i)}<span class="hb-t"><span class="hb-n">${esc(lv.name)}<span class="num">${lv.next ? `${(lv.next - lv.x).toLocaleString()} to ${esc(lv.nextName)}` : 'Top level'}</span></span><span class="ticks"><i style="width:${pct(r)}%"></i></span></span></button>`;
+}
+Actions.levels = () => {
+  const lv = level();
+  App.sheet(`<div style="display:flex;align-items:center;gap:12px">${grady('proud', 56)}<div><div class="h2">${esc(lv.name)}</div><p class="lede" style="margin-top:2px;font-size:14.5px">${esc(lv.line)}</p></div></div>
+    <p class="muted" style="font-size:14px;margin:12px 0 0">Points come from lessons, cards and questions. ${lv.x.toLocaleString()} so far.</p>
+    <div class="ladder">${LEVELS.map(([n, at, line], i) => `<div class="lv habitat${i > lv.i ? ' off' : ''}${i === lv.i ? ' cur' : ''}">${habitatIcon(i)}<span class="hb-t"><span class="hb-n">${esc(n)}<span class="num">${at.toLocaleString()} points</span></span><span class="muted" style="font-size:12.5px">${esc(line)}</span></span></div>`).join('')}</div>
+    <button class="btn block" style="margin-top:14px" data-act="sheet-close">Close</button>`);
+};

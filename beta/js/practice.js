@@ -71,25 +71,26 @@ Screens.practice = {
     const subs = studySubjects();
     const missing = ['chem', 'phys', 'bio', 'maths', 'econ', 'ict'].filter((s) => !Packs.has(s));
     const m = mistakes().length;
-    return `<div class="page"><header class="page-head"><div><h1 class="h1">Practice</h1><p class="lede">Real exam questions, answered right here, with marks and examiner notes.</p></div></header>
+    const total = subs.reduce((a, x) => a + (Packs.has(x) ? Packs.meta[x].n : 0), 0);
+    return `<div class="page fit"><header class="page-head" style="margin:4px 0 12px;flex:none"><div><div class="eyebrow">${total ? `${total.toLocaleString()} real exam questions` : 'Real exam questions, marked here'}</div><h1 class="h1">Practice</h1></div></header>
       ${missing.length === 6 ? packsPromo() : ''}
-      <section><button class="card" style="display:flex;align-items:center;gap:16px;width:100%;text-align:left" data-act="mixed">
-        <span class="ic" style="width:52px;height:52px;border-radius:16px;display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:var(--accent-ink);flex:none">${icon('bolt')}</span><div style="flex:1"><div class="h2">Mixed practice</div><p class="lede" style="font-size:14.5px">Fifteen questions from your weakest topics, mixed across subjects so they stick.</p></div>${icon('chev', 'chev')}</button></section>
-      <section class="section"><div class="tools">
-        <button class="tool" data-act="recall"><span class="ic">${icon('cards')}</span><span><span class="tt">Recall cards</span><br><span class="ts">${plural(cardsDue().length, 'card')} due</span></span></button>
-        <button class="tool" data-go="mistakes"><span class="ic">${icon('journal')}</span><span><span class="tt">Mistakes</span><br><span class="ts">${plural(m, 'question')}</span></span></button>
-        <button class="tool" data-go="papers-pick"><span class="ic">${icon('timer')}</span><span><span class="tt">Timed paper</span><br><span class="ts">Exam conditions</span></span></button>
-        <button class="tool" data-go="duel"><span class="ic">${icon('users')}</span><span><span class="tt">Challenge a friend</span><br><span class="ts">Same ten questions</span></span></button>
-      </div></section>
-      <section class="section"><div class="section-head"><h2 class="h3">By subject</h2></div><div class="list">${subs.map((s) => {
-        const n = Packs.has(s) ? Packs.meta[s].n : 0;
-        return `<a class="row" href="#/practice/${s}">${dotOf(s)}<div class="grow"><div class="t1">${esc(SUBJ[s].name)}</div><div class="t2">${n ? `${n.toLocaleString()} past-paper questions` : 'Quick questions'}${Packs.has(s) && !Packs.complete(s) ? ' · pictures still being added' : ''}</div></div>${icon('chev', 'chev')}</a>`;
+      <button class="upnext" style="width:100%;text-align:left" data-act="mixed"><div class="grow"><div class="kind">Best value</div><div class="tt">Mixed practice</div><div class="ts">Fifteen questions from your weakest topics, mixed across subjects.</div></div><span class="btn" style="pointer-events:none">${icon('play', 'sm')}</span></button>
+      <div class="mini-tools" style="flex:none">
+        <button data-act="recall"><span class="ic">${icon('cards')}</span><span><span class="tt">Recall cards</span><br><span class="ts">${plural(cardsDue().length, 'card')} due</span></span></button>
+        <button data-go="mistakes"><span class="ic">${icon('journal')}</span><span><span class="tt">Mistakes</span><br><span class="ts">${plural(m, 'question')}</span></span></button>
+        <button data-go="papers-pick"><span class="ic">${icon('timer')}</span><span><span class="tt">Timed paper</span><br><span class="ts">Exam conditions</span></span></button>
+        <button data-go="duel"><span class="ic">${icon('users')}</span><span><span class="tt">Duel a friend</span><br><span class="ts">Same ten questions</span></span></button>
+      </div>
+      <section style="flex:none"><div class="rule-h">By subject</div><div class="subj-grid compact">${subs.map((x) => {
+        const n = Packs.has(x) ? Packs.meta[x].n : 0;
+        return `<a class="subj" href="#/practice/${x}"><span class="dot" style="background:${subjColor(x)};width:12px;height:12px;border-radius:3px;transform:rotate(45deg)"></span><div style="flex:1;min-width:0"><div class="h3">${esc(SHORT[x])}</div><div class="t2 muted">${n ? `${n.toLocaleString()} questions` : 'Quick questions'}</div></div></a>`;
       }).join('')}</div></section>
-      ${missing.length && missing.length < 6 ? `<section class="section"><a class="card flat" style="display:flex;gap:12px;align-items:center;text-decoration:none;color:inherit" href="#/packs">${icon('upload')}<div style="flex:1"><div class="t1" style="font-weight:600">Add the rest of your past papers</div><div class="muted" style="font-size:13.5px">${missing.map((s) => SHORT[s]).join(', ')}</div></div>${icon('chev', 'chev')}</a></section>` : ''}</div>`;
+      ${missing.length && missing.length < 6 ? `<a class="muted" style="font-size:13px;margin-top:10px;flex:none" href="#/packs">Past papers not yet on this device: ${missing.map((x) => SHORT[x]).join(', ')}</a>` : ''}</div>`;
   },
 };
 function packsPromo() {
-  return `<section style="margin-bottom:20px"><div class="card tint" style="display:flex;gap:14px;align-items:center">${grady('wow', 64)}<div style="flex:1"><div class="h3">Add your past papers</div><p class="lede" style="font-size:14.5px">Over 32,000 real questions from 2021 to 2026, kept privately on this device. It takes about a minute.</p><button class="btn sm" style="margin-top:10px" data-go="packs">Set up past papers</button></div></div></section>`;
+  const busy = Packs.auto && Packs.auto.busy;
+  return `<section style="margin-bottom:10px;flex:none"><div class="card tint" style="display:flex;gap:12px;align-items:center;padding:12px 14px">${grady(busy ? 'focus' : 'wow', 52)}<div style="flex:1"><div class="h3">${busy ? 'Bringing in your past papers' : 'Past papers are not on this device yet'}</div><p class="lede" style="font-size:13.5px;margin-top:2px">${busy ? esc(Packs.auto.msg || 'Downloading…') : 'Over 32,000 real questions from 2021 to 2026, kept private.'}</p>${busy ? '' : '<button class="btn sm" style="margin-top:8px" data-go="packs">Set up past papers</button>'}</div></div></section>`;
 }
 Actions.mixed = () => startMixed();
 function practiceSubject(s) {
@@ -97,14 +98,14 @@ function practiceSubject(s) {
   const has = Packs.has(s);
   const groups = {};
   for (const sec of d.secIds) (groups[d.secs[sec].t] = groups[d.secs[sec].t] || []).push(sec);
-  return `<div class="page">${topbar(`${SUBJ[s].name} practice`)}
-    <div class="grid2"><button class="card" style="text-align:left" data-act="pp-weak" data-s="${s}" ${has ? '' : 'disabled'}><span class="ic" style="color:var(--accent)">${icon('bolt')}</span><div class="h3" style="margin-top:8px">Weak topics</div><div class="muted" style="font-size:13.5px">Ten questions where you lose most marks</div></button>
-      <button class="card" style="text-align:left" data-go="papers-pick/${s}" ${has ? '' : 'disabled'}><span class="ic" style="color:var(--accent)">${icon('timer')}</span><div class="h3" style="margin-top:8px">Full paper</div><div class="muted" style="font-size:13.5px">Timed, then marked</div></button></div>
-    ${has ? '' : `<div class="card tint" style="margin-top:12px"><div class="h3">Past papers for ${SHORT[s]} are not on this device yet</div><p class="lede" style="font-size:14.5px">Quick questions still work below.</p><button class="btn sm" style="margin-top:10px" data-go="packs">Add past papers</button></div>`}
-    ${Object.entries(groups).map(([t, secs]) => `<div class="topic-h">${esc(t)}. ${esc(d.topics[t] || '')}</div><div class="list">${secs.map((sec) => {
+  return `<div class="page fit wide">${topbar(`${SUBJ[s].name} practice`)}
+    <div class="mini-tools" style="flex:none;padding-top:0"><button data-act="pp-weak" data-s="${s}" ${has ? '' : 'disabled'}><span class="ic">${icon('bolt')}</span><span><span class="tt">Weak topics</span><br><span class="ts">Ten questions, most marks lost</span></span></button>
+      <button data-go="papers-pick/${s}" ${has ? '' : 'disabled'}><span class="ic">${icon('timer')}</span><span><span class="tt">Full paper</span><br><span class="ts">Timed, then marked</span></span></button></div>
+    ${has ? '' : `<a class="card tint" style="display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:10px;flex:none;text-decoration:none;color:inherit" href="#/packs">${icon('upload')}<span style="flex:1;font-size:14px">${SHORT[s]} past papers are not on this device yet. Quick questions still work.</span>${icon('chev', 'chev')}</a>`}
+    ${book(Object.entries(groups).map(([t, secs]) => `<div class="topic-h">${esc(t)}. ${esc(d.topics[t] || '')}</div><div class="list">${secs.map((sec) => {
       const n = Packs.ofSec(s, sec).length; const S = Model.sec(s, sec);
       return `<button class="row" data-act="${n ? 'play-past' : 'play-prac'}" data-s="${s}" data-sec="${sec}"><div class="grow"><div class="t1">${esc(sec)} ${esc(d.secs[sec].n)}</div><div class="t2">${n ? plural(n, 'past-paper question') : 'Quick questions'} · ${S.known ? `${pct(S.ready)}% ready` : 'not tried'}</div></div><div class="bar" style="width:56px">${meter(S.ready, tone(S.ready, S.known))}</div></button>`;
-    }).join('')}</div>`).join('')}</div>`;
+    }).join('')}</div>`).join(''), `prac-${s}`, 'grow-y')}</div>`;
 }
 Actions['pp-weak'] = (d) => startPastPractice(d.s);
 
@@ -274,12 +275,12 @@ Screens['papers-pick'] = {
     const comps = [...new Set(papers.map((p) => p.c.n))].sort();
     const comp = Number(App.ui.comp && App.ui.comp[s]) || comps[comps.length - 1];
     const list = papers.filter((p) => p.c.n === comp);
-    return `<div class="page">${topbar('Timed paper')}
-      <div class="pill-row">${subs.map((x) => `<button class="pill" aria-pressed="${x === s}" data-go="papers-pick/${x}">${dotOf(x)}${esc(SHORT[x])}</button>`).join('')}</div>
-      <div class="pill-row" style="margin-top:10px">${comps.map((c) => `<button class="pill" aria-pressed="${c === comp}" data-act="comp" data-s="${s}" data-c="${c}">Paper ${c}</button>`).join('')}</div>
-      <p class="muted" style="font-size:14px;margin:14px 2px">Pick a paper. You get the real time limit, no hints, and your marks and timing at the end.</p>
-      <div class="list">${list.map((p) => { const x = state.xm[p.code]; const mk = p.qs.reduce((a, q) => a + q.marks, 0);
-        return `<button class="row" data-act="exam-start" data-code="${p.code}"><div class="grow"><div class="t1">${SER_LONG[p.c.ser]} ${p.c.y} · variant ${p.c.v}</div><div class="t2">${p.code.replace('_', '/')} · ${plural(p.qs.length, 'question')} · ${mk} marks · ${durLabel(examMinutes(s, p))}</div></div>${x ? `<span class="badge ${tone(x.got / x.max)}">${pct(x.got / x.max)}%</span>` : icon('chev', 'chev')}</button>`; }).join('')}</div></div>`;
+    return `<div class="page fit wide">${topbar('Timed paper')}
+      <div class="pill-row" style="flex:none">${subs.map((x) => `<button class="pill" aria-pressed="${x === s}" data-go="papers-pick/${x}">${dotOf(x)}${esc(SHORT[x])}</button>`).join('')}</div>
+      <div class="pill-row" style="margin-top:8px;flex:none">${comps.map((c) => `<button class="pill" aria-pressed="${c === comp}" data-act="comp" data-s="${s}" data-c="${c}">Paper ${c}</button>`).join('')}</div>
+      <p class="muted" style="font-size:13.5px;margin:10px 2px;flex:none">The real time limit, no hints, then your marks and timing.</p>
+      ${book(`<div class="list">${list.map((p) => { const x = state.xm[p.code]; const mk = p.qs.reduce((a, q) => a + q.marks, 0);
+        return `<button class="row" data-act="exam-start" data-code="${p.code}"><div class="grow"><div class="t1">${SER_LONG[p.c.ser]} ${p.c.y} · variant ${p.c.v}</div><div class="t2">${p.code.replace('_', '/')} · ${plural(p.qs.length, 'question')} · ${mk} marks · ${durLabel(examMinutes(s, p))}</div></div>${x ? `<span class="badge ${tone(x.got / x.max)}">${pct(x.got / x.max)}%</span>` : icon('chev', 'chev')}</button>`; }).join('')}</div>`, `pick-${s}-${comp}`, 'grow-y')}</div>`;
   },
 };
 Actions.comp = (d) => { App.ui.comp = { ...(App.ui.comp || {}), [d.s]: d.c }; App.rerender(); };

@@ -2,8 +2,8 @@
 'use strict';
 function subjectCard(s) {
   const R = Model.subject(s), e = nextExamOf(s), d = e ? daysBetween(todayISO(), e.date) : null;
-  return `<a class="subj" href="#/learn/${s}">${ring(R.ready, 52, subjColor(s), `${pct(R.ready)}`)}
-    <div class="grow" style="flex:1;min-width:0"><div class="h3">${esc(SUBJ[s].name)}</div><div class="t2 muted" style="font-size:13.5px;margin-top:2px">${SUBJ[s].syl || ''}${d != null ? ` · next paper in ${plural(d, 'day')}` : ''}</div></div>${icon('chev', 'chev')}</a>`;
+  return `<a class="subj" href="#/learn/${s}">${ring(R.ready, 44, subjColor(s), `${pct(R.ready)}`)}
+    <div class="grow" style="flex:1;min-width:0"><div class="h3">${esc(SHORT[s])}</div><div class="t2 muted" style="margin-top:2px">${d != null ? `paper in ${plural(d, 'day')}` : (SUBJ[s].syl || '')}</div></div></a>`;
 }
 Screens.learn = {
   tab: 'learn',
@@ -11,10 +11,10 @@ Screens.learn = {
     if (p[0] && p[1]) return lessonHTML(p[0], p[1]);
     if (p[0]) return subjectHTML(p[0]);
     const subs = studySubjects();
-    const next = Model.next(subs, 4);
-    return `<div class="page"><header class="page-head"><div><h1 class="h1">Learn</h1><p class="lede">Short lessons for every part of your syllabus, ordered by what earns the most marks.</p></div></header>
-      <section><div class="section-head"><h2 class="h3">Best to learn next</h2></div><div class="list">${next.map((x) => `<a class="row" href="#/learn/${x.s}/${x.sec}">${dotOf(x.s)}<div class="grow"><div class="t1">${esc(x.name)}</div><div class="t2">${esc(SHORT[x.s])} · ${x.known ? `${pct(x.ready)}% ready` : 'not started yet'}</div></div>${icon('chev', 'chev')}</a>`).join('')}</div></section>
-      <section class="section"><div class="section-head"><h2 class="h3">Subjects</h2></div><div class="subj-grid">${subs.map(subjectCard).join('')}</div></section></div>`;
+    const next = Model.next(subs, 3);
+    return `<div class="page fit"><header class="page-head" style="margin:4px 0 12px;flex:none"><div><div class="eyebrow">Lessons for every syllabus section</div><h1 class="h1">Learn</h1></div></header>
+      <section style="flex:none"><div class="rule-h">Best to learn next</div><div class="list">${next.map((x) => `<a class="row" href="#/learn/${x.s}/${x.sec}" style="min-height:0;padding:11px 14px">${dotOf(x.s)}<div class="grow"><div class="t1">${esc(x.name)}</div><div class="t2">${esc(SHORT[x.s])} · ${x.known ? `${pct(x.ready)}% ready` : 'not started yet'}</div></div>${icon('chev', 'chev')}</a>`).join('')}</div></section>
+      <section style="margin-top:16px;flex:none"><div class="rule-h">Subjects</div><div class="subj-grid compact">${subs.map(subjectCard).join('')}</div></section></div>`;
   },
 };
 function subjectHTML(s) {
@@ -28,18 +28,18 @@ function subjectHTML(s) {
   if (mode === 'notes' && myNotes) {
     const my = DATA.my[s];
     if (!my) { Loader.need('my', s).then(() => App.rerender()); body = '<p class="muted center">Loading your notes…</p>'; }
-    else body = `<div class="list">${my.chapters.map((c, i) => `<a class="row" href="#/notes/${s}/${i}"><span class="badge num">${esc(c.n)}</span><div class="grow"><div class="t1">${esc(c.title)}</div><div class="t2">${esc((c.syl || '').replace(/^Syllabus \d+: /, ''))}</div></div>${icon('chev', 'chev')}</a>`).join('')}</div>`;
+    else body = book(`<div class="list">${my.chapters.map((c, i) => `<a class="row" href="#/notes/${s}/${i}"><span class="badge num">${esc(c.n)}</span><div class="grow"><div class="t1">${esc(c.title)}</div><div class="t2">${esc((c.syl || '').replace(/^Syllabus \d+: /, ''))}</div></div>${icon('chev', 'chev')}</a>`).join('')}</div>`, `my-${s}`, 'grow-y');
   } else {
-    body = Object.entries(groups).map(([t, secs]) => `<div class="topic-h">${esc(t)}. ${esc(d.topics[t] || '')}</div><div class="list">${secs.map((sec) => {
+    body = book(Object.entries(groups).map(([t, secs]) => `<div class="topic-h">${esc(t)}. ${esc(d.topics[t] || '')}</div><div class="list">${secs.map((sec) => {
       const S = Model.sec(s, sec); const hi = d.secs[sec].w >= 100 / d.secIds.length * 1.4;
       return `<a class="row sec-row" href="#/learn/${s}/${sec}"><div class="grow"><div class="t1">${esc(sec)} ${esc(d.secs[sec].n)}</div><div class="t2">${S.known ? `${pct(S.ready)}% ready` : 'Not started'}${hi ? ' · high marks' : ''}</div></div><div class="bar">${meter(S.ready, tone(S.ready, S.known))}</div></a>`;
-    }).join('')}</div>`).join('');
+    }).join('')}</div>`).join(''), `syl-${s}`, 'grow-y');
   }
-  return `<div class="page">${topbar(SUBJ[s].name)}
-    <section class="card" style="display:flex;align-items:center;gap:18px">${ring(R.ready, 76, subjColor(s), `${pct(R.ready)}%`)}
-      <div><div class="h2">${esc(SUBJ[s].name)}</div><p class="lede" style="font-size:14.5px">${R.seen} of ${R.total} sections tried${e ? ` · ${esc(e.title)} on ${fmtDate(e.date)}` : ''}</p>
-      <div class="btn-row" style="margin-top:10px"><button class="btn sm" data-act="learn-next" data-s="${s}">Learn the next topic</button><button class="btn sm ghost" data-go="practice/${s}">Practise</button></div></div></section>
-    ${myNotes ? `<div style="margin:20px 0 0"><div class="seg" role="group"><button aria-pressed="${mode !== 'notes'}" data-act="subj-mode" data-m="topics">Syllabus</button><button aria-pressed="${mode === 'notes'}" data-act="subj-mode" data-m="notes">My notes</button></div></div>` : ''}
+  return `<div class="page fit wide">${topbar(SUBJ[s].name)}
+    <section class="subj-head">${ring(R.ready, 64, subjColor(s), `${pct(R.ready)}%`)}
+      <div style="min-width:0"><div class="muted" style="font-size:13.5px">${R.seen} of ${R.total} sections tried${e ? ` · ${esc(e.title)} ${fmtDate(e.date, { day: false })}` : ''}</div>
+      <div class="btn-row"><button class="btn sm" data-act="learn-next" data-s="${s}">Learn next topic</button><button class="btn sm ghost" data-go="practice/${s}">Practise</button></div></div></section>
+    ${myNotes ? `<div style="margin:0 0 10px;flex:none"><div class="seg wide" role="group"><button aria-pressed="${mode !== 'notes'}" data-act="subj-mode" data-m="topics">Syllabus</button><button aria-pressed="${mode === 'notes'}" data-act="subj-mode" data-m="notes">My notes</button></div></div>` : ''}
     ${body}</div>`;
 }
 Actions['subj-mode'] = (d) => { App.ui.subjMode = d.m; App.rerender(); };
@@ -62,24 +62,22 @@ function lessonHTML(s, sec) {
   if (L.step === 0) body = understandHTML(s, sec, L);
   else if (L.step === 1) body = recallHTML(s, sec, L);
   else body = checkHTML(s, sec);
-  return `<div class="page">${topbar(SHORT[s])}
-    <header class="lesson-head"><div class="eyebrow">${esc(sec)} · ${esc(d.topics[x.t] || '')}</div><h1 class="h1" style="margin-top:4px">${esc(x.n)}</h1>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><span class="badge ${tone(S.ready, S.known)}">${S.known ? `${pct(S.ready)}% ready` : 'Not started'}</span>${x.w >= 100 / d.secIds.length * 1.4 ? '<span class="badge accent">High marks</span>' : ''}${x.core < 0.5 ? '<span class="badge">Mostly Extended</span>' : ''}</div>
-      ${steps}</header>${body}</div>`;
+  return `<div class="page fit wide lesson">${topbar(SHORT[s], 'back', `<span class="badge ${tone(S.ready, S.known)}">${S.known ? `${pct(S.ready)}% ready` : 'Not started'}</span>`)}
+    <header class="lesson-head"><div class="eyebrow">${esc(sec)} · ${esc(d.topics[x.t] || '')}${x.w >= 100 / d.secIds.length * 1.4 ? ' · <span style="color:var(--seal)">High marks</span>' : ''}${x.core < 0.5 ? ' · Mostly Extended' : ''}</div><h1 class="h1" style="margin-top:2px">${esc(x.n)}</h1>
+      ${steps}</header><div class="step-body">${body}</div></div>`;
 }
 function understandHTML(s, sec, L) {
   const html = (DATA.notes[s] || {})[sec] || '';
   const pts = DATA.map[s].secs[sec].p;
   const my = (DATA.my[s] && DATA.my[s].chapters || []).map((c, i) => ({ c, i })).filter(({ c }) => (c.secs || []).includes(sec));
-  return `<section class="${L.hide ? 'hide-ans' : ''}" id="understand">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 class="h3">The notes</h2>
-      <button class="btn quiet sm" data-act="hide-ans">${icon('eye', 'sm')} ${L.hide ? 'Show answers' : 'Test yourself'}</button></div>
-    ${L.hide ? '<p class="muted" style="font-size:14px;margin:0 0 10px">The key words are hidden. Say each one, then tap to check.</p>' : ''}
-    <div class="card"><div class="prose">${html ? cleanNotes(html) : '<p class="muted">Notes for this section are on the way. Use the syllabus points below.</p>'}</div></div>
-    <details class="card flat" style="margin-top:12px"><summary class="h3" style="cursor:pointer">What the syllabus asks (${pts.length})</summary>
-      <ul class="prose" style="margin-top:10px">${pts.map((p) => `<li>${esc(p[2])}${p[1] === 'E' ? ' <span class="badge">Extended</span>' : ''}</li>`).join('')}</ul></details>
-    ${my.length ? `<div class="list" style="margin-top:12px">${my.map(({ c, i }) => `<a class="row" href="#/notes/${s}/${i}">${icon('journal')}<div class="grow"><div class="t1">Your notes: ${esc(c.title)}</div><div class="t2">Chapter ${esc(c.n)}, from your own PDF</div></div>${icon('chev', 'chev')}</a>`).join('')}</div>` : ''}
-    <div class="sticky-act"><button class="btn block" data-act="step" data-i="1">Next: recall</button></div></section>`;
+  const inner = `${html ? `<div class="prose">${cleanNotes(html)}</div>` : '<p class="muted">Notes for this section are on the way. Use the syllabus points below.</p>'}
+    <div class="bk-i" style="margin-top:14px"><h4 class="topic-h" style="margin-left:0">What the syllabus asks</h4><ul class="prose" style="font-size:14.5px;margin:0;padding-left:18px">${pts.map((p) => `<li>${esc(p[2])}${p[1] === 'E' ? ' <span class="badge">Extended</span>' : ''}</li>`).join('')}</ul></div>
+    ${my.length ? `<div class="list" style="margin-top:12px">${my.map(({ c, i }) => `<a class="row" href="#/notes/${s}/${i}">${icon('journal')}<div class="grow"><div class="t1">Your notes: ${esc(c.title)}</div><div class="t2">Chapter ${esc(c.n)}, from your own PDF</div></div>${icon('chev', 'chev')}</a>`).join('')}</div>` : ''}`;
+  return `<section class="${L.hide ? 'hide-ans' : ''} step-body" id="understand">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex:none"><span class="muted" style="font-size:13.5px">${L.hide ? 'Key words hidden. Say each one, then tap it.' : 'Read, then test yourself.'}</span>
+      <button class="btn quiet sm" data-act="hide-ans">${icon('eye', 'sm')} ${L.hide ? 'Show words' : 'Test yourself'}</button></div>
+    ${book(inner, `les-${s}-${sec}`, 'grow-y')}
+    <div class="sticky-act inline"><button class="btn block" data-act="step" data-i="1">Next: recall</button></div></section>`;
 }
 function cleanNotes(h) { return h.replace(/<svg/g, '<div class="figure"><svg').replace(/<\/svg>/g, '</svg></div>'); }
 Actions['hide-ans'] = () => { App.ui.lesson.hide = !App.ui.lesson.hide; App.rerender(); };
@@ -167,10 +165,9 @@ Screens.notes = {
     if (!my) { Loader.need('my', s).then(() => App.rerender()); return `<div class="page">${topbar('Your notes')}<p class="muted center">Loading…</p></div>`; }
     const c = my.chapters[Number(ci)]; if (!c) return `<div class="page">${topbar('Your notes')}<p>Chapter not found.</p></div>`;
     const prev = my.chapters[Number(ci) - 1], next = my.chapters[Number(ci) + 1];
-    return `<div class="page">${topbar(`${SHORT[s]} · Chapter ${c.n}`)}
-      <h1 class="h1">${esc(c.title)}</h1><p class="lede">${esc((c.syl || '').replace(/^Syllabus \d+: /, ''))}</p>
-      <div class="card mn prose" style="margin-top:16px">${c.html.replace(/[✎✔✘⚠★]/g, '')}</div>
-      <div class="grid2" style="margin-top:14px">${prev ? `<a class="btn ghost" href="#/notes/${s}/${Number(ci) - 1}">${icon('back', 'sm')} Previous</a>` : '<span></span>'}${next ? `<a class="btn ghost" href="#/notes/${s}/${Number(ci) + 1}">Next ${icon('chev', 'sm')}</a>` : ''}</div></div>`;
+    const chap = (i, lab) => `<a class="btn sm ghost" href="#/notes/${s}/${i}">${lab}</a>`;
+    return `<div class="page fit wide">${topbar(`${SHORT[s]} · Chapter ${c.n}`, 'back', `<span style="display:flex;gap:6px">${prev ? chap(Number(ci) - 1, icon('back', 'sm')) : ''}${next ? chap(Number(ci) + 1, `Chapter ${esc(next.n)} ${icon('chev', 'sm')}`) : ''}</span>`)}
+      ${book(`<h1 class="h1">${esc(c.title)}</h1><p class="lede">${esc((c.syl || '').replace(/^Syllabus \d+: /, ''))}</p><div class="mn prose" style="margin-top:12px">${c.html.replace(/[✎✔✘⚠★]/g, '')}</div>`, `note-${s}-${ci}`, 'grow-y')}</div>`;
   },
 };
 
