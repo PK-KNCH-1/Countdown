@@ -152,7 +152,7 @@ const swatch = (sId, pId) => `<i class="sw" style="background:${col(sId, pId).bg
 
 /* ───────────── state, rebuilt from the record store ───────────── */
 
-let state = { entries: {}, targets: {}, lib: {}, goals: {}, tsel: {}, quiz: {}, qdays: {}, qset: null, units: {}, ucustom: {}, uhide: {}, pq: {}, pr: {}, srate: {}, sset: null };
+let state = { entries: {}, targets: {}, lib: {}, goals: {}, tsel: {}, quiz: {}, qdays: {}, qset: null, units: {}, ucustom: {}, uhide: {}, pq: {}, pr: {}, srate: {}, sset: null, act: {}, nl: {}, hab: {}, xm: {} };
 let derived = { doneBySp: {}, keysBySp: {}, recentKey: null };
 
 function applyRec(k, v) {
@@ -170,6 +170,10 @@ function applyRec(k, v) {
   else if (kind === 'pr') { if (v == null) delete state.pr[rest]; else state.pr[rest] = v; }
   else if (kind === 'sr') { if (v == null) delete state.srate[rest]; else state.srate[rest] = v; }
   else if (kind === 'ss') { if (rest === 'cfg') state.sset = v == null ? null : v; }
+  else if (kind === 'ac') { if (v == null) delete state.act[rest]; else state.act[rest] = v; }
+  else if (kind === 'hb') { if (v == null) delete state.hab[rest]; else state.hab[rest] = v; }
+  else if (kind === 'xm') { if (v == null) delete state.xm[rest]; else state.xm[rest] = v; }
+  else if (kind === 'nl') { if (v == null) delete state.nl[rest]; else state.nl[rest] = v; }
   else if (kind === 'u' || kind === 'uc' || kind === 'uh') {
     // Revision tracker: u/<subject>/<unit> status, uc/ units added by hand, uh/ units hidden from the list.
     const j = rest.indexOf('/');
@@ -192,7 +196,7 @@ function applyRec(k, v) {
 }
 
 function rebuild() {
-  state = { entries: {}, targets: {}, lib: {}, goals: {}, tsel: {}, quiz: {}, qdays: {}, qset: null, units: {}, ucustom: {}, uhide: {}, pq: {}, pr: {}, srate: {}, sset: null };
+  state = { entries: {}, targets: {}, lib: {}, goals: {}, tsel: {}, quiz: {}, qdays: {}, qset: null, units: {}, ucustom: {}, uhide: {}, pq: {}, pr: {}, srate: {}, sset: null, act: {}, nl: {}, hab: {}, xm: {} };
   for (const [k, r] of Object.entries(Store.rec)) if (r && r.v !== null) applyRec(k, r.v);
   derive();
 }
@@ -2220,6 +2224,8 @@ function renderData() {
         <li><button class="btn" data-act="print">Print or save as PDF</button><span>Every tab, in full, through your browser’s print dialog.</span></li>
       </ul>
     </section>
+    <div class="view-head"><h2 class="h">Question packs</h2></div>
+    ${typeof tuPackHTML === 'function' ? tuPackHTML() : ''}
     <div class="view-head"><h2 class="h">Appearance</h2></div>
     <section class="block">
       <div class="seg-ctl" role="radiogroup" aria-label="Theme">
@@ -2933,6 +2939,7 @@ document.addEventListener('click', (ev) => {
     default:
       if (act.startsWith('qz-') || act.startsWith('qd-')) quizClick(el, act, d);
       else if (act.startsWith('st-')) studyClick(el, act, d);
+      else if (act.startsWith('tu-')) tutorClick(el, act, d);
       break;
   }
 });

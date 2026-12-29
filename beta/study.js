@@ -270,6 +270,12 @@ function renderStudy() {
   const el = $('#v-study');
   if (!el) return;
   const V = ui.st || {};
+  document.body.classList.toggle('tu-focus', !!((V.play && ui.tu) || (V.exam && ui.tuExam) || (V.brk && ui.tuBreak) || (V.focus && ui.tuFocus) || (V.wt && ui.tuWrite)));
+  const R2 = typeof tuStudyRoute === 'function' ? tuStudyRoute(V) : null;
+  if (R2 != null) { el.innerHTML = R2; tuFillPics(); return; }
+  if (V.play && ui.tu) { el.innerHTML = tuPlayHTML(); tuFillPics(); return; }
+  if (V.exams) { el.innerHTML = tuExamEditHTML(); return; }
+  if (V.packs) { el.innerHTML = `<div class="detail-head"><button class="back" data-act="st-home"><span aria-hidden="true">‹</span> Study</button></div>${stTitle('Past papers in the app', 'Add your private question packs to answer real past-paper questions here.')}${tuPackHTML()}`; return; }
   if (V.s && ST.M[V.s]) {
     if (V.nc != null) el.innerHTML = stChapterHTML(V.s, V.nc);
     else if (V.notes) el.innerHTML = stNotesHomeHTML(V.s);
@@ -301,9 +307,9 @@ function stHomeHTML() {
       ${stRing(R.ready, stToneOf(R), 52)}
       <span class="st-subj-t"><b>${esc(SUBJ[s].name)}</b><small>${dt ? (dt.days === 0 ? 'Exam today' : `${plural(dt.days, 'day')} to go`) : 'No exam set'}</small></span></button></li>`;
   }).join('');
-  return `${stTitle('Study', 'What to work on next, picked from exam weight, your results and how close each exam is.')}
+  return `${tuHomeHTML()}
     <section class="block st-hero">
-      <div class="st-hero-h"><h3 class="h">Up next</h3>
+      <div class="st-hero-h"><h3 class="h">Weakest topics</h3>
         <button class="st-toggle" role="switch" aria-checked="${cfg.core}" data-act="st-core"><span>Core first</span><i aria-hidden="true"></i></button></div>
       <ol class="st-plan">${plan}</ol>
       ${next.length > 3 ? `<button class="link st-more" data-act="st-allplan">${all ? 'Show fewer' : `Show ${next.length - 3} more`}</button>` : ''}
@@ -439,26 +445,72 @@ function stNotesHTML(s, sec) {
   if (gen && !ST.N[s]) { ST.need('n', s).then(() => { if (ui.tab === 'study') renderStudy(); }); return '<section class="block"><p class="fine">Loading notes…</p></section>'; }
   const mine = hasMy ? (ST.MY[s].bySec[sec] || []) : [];
   const genHTML = gen ? (ST.N[s][sec] || '') : '';
-  let out = '';
-  if (mine.length) {
+  const x = ST.M[s].secs[sec];
+  const t = document.createElement('template'); t.innerHTML = genHTML;
+  const svgs = [...t.content.querySelectorAll('svg')].map((e) => e.outerHTML);
+  const extras = [...t.content.querySelectorAll('.tip, .trap')].map((e) => e.outerHTML).join('');
+  const keys = [...t.content.querySelectorAll('li')].slice(0, 4).map((e) => e.innerHTML);
+  const itemsHTML = mine.map((m) => stMyItem(s, m[0], m[1]));
+  const cards = stCardsFrom(itemsHTML);
+  const done = state.nl[`${s}/${sec}`];
+  const recall = !!ui.stRecall;
+  const steps = [['ls-pic', 'Picture it', svgs.length || keys.length], ['ls-read', 'Read', itemsHTML.length || genHTML], ['ls-flip', 'Flip cards', cards.length], ['ls-check', 'Check', true]].filter((x) => x[2]);
+  let out = `<section class="block tu-lesson">
+    <div class="tu-lesson-h">${mascotSVG(done ? 'cheer' : 'happy', 56, tuLevel(tuTotalXP()).i)}<div><p class="tu-kicker">${done ? `Lesson done ${done.d === todayISO() ? 'today' : `on ${fmtDate(done.d)}`}` : 'Lesson'}</p><h3 class="h">${esc(x.n)}</h3></div></div>
+    <ol class="tu-steps">${steps.map(([id, l], i) => `<li><button data-act="st-jump" data-id="${id}"><span>${i + 1}</span>${l}</button></li>`).join('')}</ol></section>`;
+  if (svgs.length || keys.length) {
+    out += `<section class="block tu-pic-it" id="ls-pic"><p class="tu-kicker">Step 1 · Picture it</p>
+      ${svgs.length ? `<div class="tu-diagrams">${svgs.join('')}</div>` : ''}
+      ${keys.length ? `<h4>The big ideas</h4><ul class="tu-keys">${keys.map((k) => `<li>${k}</li>`).join('')}</ul>` : ''}</section>`;
+  }
+  if (itemsHTML.length) {
     const n = ui.stMyN || 8;
-    const chs = [...new Set(mine.map((m) => m[0]))];
-    out += `<section class="st-mine"><div class="st-sec-h"><h3 class="h">From your notes</h3><span class="fine">${plural(mine.length, 'item')}</span></div>
-      <div class="mn">${mine.slice(0, n).map((m) => stMyItem(s, m[0], m[1])).join('')}</div>
-      ${mine.length > n ? `<button class="btn wide" data-act="st-mymore">Show ${Math.min(8, mine.length - n)} more</button>` : ''}
-      <div class="btn-row">${chs.slice(0, 3).map((ci) => { const c = ST.MY[s].chapters[ci]; return `<button class="btn small" data-act="st-ch" data-s="${s}" data-nc="${ci}">Open chapter ${esc(c.n)}: ${esc(c.title)}</button>`; }).join('')}</div></section>`;
+    out += `<section class="block flushx" id="ls-read"><div class="tu-read-h"><p class="tu-kicker">Step 2 · Read your notes</p>
+        <button class="st-toggle" role="switch" aria-checked="${recall}" data-act="st-recall"><span>Hide answers</span><i aria-hidden="true"></i></button></div>
+      ${recall ? '<p class="fine">Say each definition in your head, then tap it to check.</p>' : ''}
+      <div class="mn flow${recall ? ' recall' : ''}">${itemsHTML.slice(0, n).join('')}</div>
+      ${itemsHTML.length > n ? `<button class="btn wide" data-act="st-mymore">Show ${Math.min(8, itemsHTML.length - n)} more</button>` : ''}
+      <div class="btn-row">${[...new Set(mine.map((m) => m[0]))].slice(0, 2).map((ci) => { const c = ST.MY[s].chapters[ci]; return `<button class="btn small" data-act="st-ch" data-s="${s}" data-nc="${ci}">Whole chapter: ${esc(c.title)}</button>`; }).join('')}</div></section>`;
+  } else if (genHTML) {
+    out += `<section class="block st-notes" id="ls-read"><p class="tu-kicker">Step 2 · Read</p>${genHTML.replace(/<svg[\s\S]*?<\/svg>/g, '')}</section>`;
   }
-  if (genHTML) {
-    if (mine.length) {
-      const t = document.createElement('template'); t.innerHTML = genHTML;
-      const extra = [...t.content.querySelectorAll('.tip, .trap')].map((e) => e.outerHTML).join('');
-      if (extra) out += `<section class="block st-notes"><h3 class="h">Common mistakes and exam tips</h3>${extra}</section>`;
-      out += `<details class="block st-notes"><summary><h3 class="h">Short summary</h3><span class="fine">Written for this app</span></summary>${genHTML}</details>`;
-    } else {
-      out += `<section class="block st-notes"><p class="fine">${hasMy ? 'Your notes don’t have items tagged to this section, so here is a summary written for this app.' : 'Notes written for this app.'}</p>${genHTML}</section>`;
-    }
+  if (cards.length) out += `<section class="block tu-flip" id="ls-flip"><p class="tu-kicker">Step 3 · Flip cards</p>${stFlipHTML(s, sec, cards)}</section>`;
+  if (extras && itemsHTML.length) out += `<section class="block st-notes"><h4>Common mistakes and exam tips</h4>${extras}</section>`;
+  const prac = (ST.M[s].prac || {})[sec] || 0;
+  out += `<section class="block tu-check" id="ls-check"><p class="tu-kicker">Step 4 · Check yourself</p>
+    <div class="tu-check-b">${prac ? `<button class="st-act" data-act="st-tab2" data-v="prac"><span class="st-ico" aria-hidden="true">✍️</span>${plural(prac, 'practice question')}</button>` : ''}
+    ${x.q ? (pkHas(s) ? `<button class="st-act" data-act="tu-playsec" data-s="${s}" data-sec="${esc(sec)}"><span class="st-ico" aria-hidden="true">🎯</span>10 past-paper questions</button>` : `<button class="st-act" data-act="st-tab2" data-v="past"><span class="st-ico" aria-hidden="true">🎯</span>Past-paper questions</button>`) : ''}
+    ${stCardsOf(s, sec).length ? `<button class="st-act" data-act="st-quiz" data-s="${s}" data-sec="${esc(sec)}"><span class="st-ico" aria-hidden="true">⚡️</span>Quiz cards</button>` : ''}</div>
+    <button class="btn primary wide" data-act="st-lessondone" data-s="${s}" data-sec="${esc(sec)}">${done && done.d === todayISO() ? 'Lesson done today ✓' : 'I’ve finished this lesson (+20 XP)'}</button></section>`;
+  if (genHTML && itemsHTML.length) out += `<details class="block st-notes"><summary><h3 class="h">Short summary</h3><span class="fine">Written for this app</span></summary>${genHTML}</details>`;
+  return out;
+}
+
+/* Flip cards from your notes: the title on the front, what to memorise on the back. */
+function stCardsFrom(itemsHTML) {
+  const out = [];
+  const t = document.createElement('template'); t.innerHTML = itemsHTML.join('');
+  t.content.querySelectorAll('.mn-i').forEach((el) => {
+    const h = el.querySelector('h5'); const title = h ? h.textContent.trim() : '';
+    const back = el.querySelector('.mn-b.memo p, .mn-b.know p, .mn-fx');
+    if (title && back && back.textContent.trim().length > 3) out.push([title, back.innerHTML]);
+  });
+  return out;
+}
+function stFlipHTML(s, sec, cards) {
+  const key = `${s}/${sec}`;
+  const F = (ui.stFlip && ui.stFlip.key === key) ? ui.stFlip : (ui.stFlip = { key, i: 0, k: 0, again: 0, open: false });
+  if (F.i >= cards.length) {
+    return `<div class="tu-flip-done">${mascotSVG(F.k >= cards.length * 0.7 ? 'cheer' : 'happy', 80, tuLevel(tuTotalXP()).i)}<p><b>You knew ${F.k} of ${cards.length}.</b> ${F.k === cards.length ? 'Perfect!' : 'Flip the ones you missed again tomorrow.'}</p><button class="btn" data-act="st-fliprestart">Go again</button></div>`;
   }
-  return out || '<section class="block"><p class="fine">No notes for this section yet.</p></section>';
+  const [front, back] = cards[F.i];
+  ui.tuVC = { model: back };
+  return `<div class="tu-fc-prog"><span>${F.i + 1} / ${cards.length}</span><span>Knew ${F.k}</span></div>
+    <button class="tu-card${F.open ? ' open' : ''}" data-act="st-flip" aria-label="Flip the card">
+      <span class="tu-face front"><small>What is…</small><b>${esc(front)}</b><em>Tap to flip</em></span>
+      <span class="tu-face back"><small>${esc(front)}</small><span>${back}</span></span></button>
+    ${!F.open && tuCanListen() ? `<div class="tu-voice"><input type="hidden" id="tuVoice"><button class="btn small" data-act="tu-listen" data-into="tuVoice">🎙 Say the answer</button><span id="tuVoiceRes" class="fine"></span></div>` : ''}
+    ${F.open ? `<div class="tu-fc-btns"><button class="btn" data-act="st-flipgrade" data-g="0">Not yet</button><button class="btn primary" data-act="st-flipgrade" data-g="1">I knew it</button></div>` : ''}`;
 }
 
 function stNotesHomeHTML(s) {
@@ -550,12 +602,12 @@ function stPastHTML(s, sec) {
     const btn = (t, v) => `<button class="${rec && rec.s === v ? 'on' : ''}" data-act="st-pq" data-s="${s}" data-sec="${esc(sec)}" data-code="${esc(code)}" data-part="${esc(part)}" data-m="${mk}" data-v="${v}">${t}</button>`;
     const half = Math.max(1, Math.round(mk / 2));
     return `<li class="st-pp${rec ? ' done' : ''}">
-      <a class="st-pp-l" href="${esc(link)}" target="_blank" rel="noopener"><b>20${esc(se.slice(1))} ${SER_NAME[se[0]]} · ${esc(ST.M[s].code)}/${esc(cv)} · Q${esc(part)}</b>
-      <small>${plural(mk, 'mark')} · ${lv === 'E' ? 'Extended' : 'Core'} · difficulty ${df} of 5</small></a>
+      ${pkQ(s, code, part) ? `<button class="st-pp-l" data-act="tu-playone" data-s="${s}" data-code="${esc(code)}" data-part="${esc(part)}" data-sec="${esc(sec)}">` : `<a class="st-pp-l" href="${esc(link)}" target="_blank" rel="noopener">`}<b>20${esc(se.slice(1))} ${SER_NAME[se[0]]} · ${esc(ST.M[s].code)}/${esc(cv)} · Q${esc(part)}</b>
+      <small>${plural(mk, 'mark')} · ${lv === 'E' ? 'Extended' : 'Core'} · difficulty ${df} of 5</small>${pkQ(s, code, part) ? '</button>' : '</a>'}
       <div class="st-mark"><span>Marks</span>${btn('0', 0)}${mk > 2 ? btn(String(half), half) : mk === 2 ? btn('1', 1) : ''}${btn(String(mk), mk)}${rec && ![0, half, mk].includes(rec.s) ? `<button class="on">${rec.s}</button>` : ''}</div></li>`;
   }).join('');
   return `<section class="block" id="stPast">
-    <p class="fine">Tap a question to open it in your private question finder (sign in to Claude), answer it on paper, check the mark scheme there, then record your marks here. ${doneN ? `${doneN} of ${refs.length} parts marked.` : `${refs.length} parts from 2021–2026.`}</p>
+    ${pkHas(s) ? `<button class="btn primary wide" data-act="tu-playsec" data-s="${s}" data-sec="${esc(sec)}">Play 10 questions here</button><p class="fine">Or tap any question below to answer it in the app.` : `<button class="btn wide" data-act="st-packs">Answer these inside the app</button><p class="fine">Tap a question to open it in your private question finder (sign in to Claude), answer it on paper, check the mark scheme there, then record your marks here.`} ${doneN ? `${doneN} of ${refs.length} parts marked.` : `${refs.length} parts from 2021–2026.`}</p>
     <div class="st-filters">${seg('mine', [[true, `Your papers (${[...mine].join(', ')})`], [false, 'All papers']])}${seg('lvl', [['C', 'Core'], ['E', 'Extended'], ['', 'Both']])}${seg('diff', [['easy', 'Easier'], ['mid', 'Medium'], ['hard', 'Harder'], ['', 'Any']])}${seg('todo', [[true, 'Not marked'], [false, 'All']])}</div>
     ${items ? `<ul class="st-pps">${items}</ul>` : '<p class="fine">No parts match these filters.</p>'}
     ${list.length > shown.length ? `<button class="btn small" data-act="st-pmore">Show more (${list.length - shown.length} left)</button>` : ''}
@@ -567,6 +619,7 @@ function studyTile() {
   if (!stSubjects().length) return '';
   const next = stNext(stSubjects(), 3);
   return `<section class="wt" data-act="go" data-tab="study" aria-label="Study next. Open the Study tab.">${tileHead('Study next', 'data-act="go" data-tab="study"')}
+    <p class="tu-tile">${mascotSVG(tuDayXP(todayISO()) >= TU_GOAL ? 'cheer' : 'happy', 40, tuLevel(tuTotalXP()).i)}<span><b>🔥 ${tuStreak()}</b> day streak · <b>${tuDayXP(todayISO())}</b>/${TU_GOAL} XP today</span></p>
     <ul class="st-tile">${next.map((x) => `<li><span class="st-dot" style="--sc:${col(x.s).bg}"></span><span><b>${esc(SUBJ[x.s].name)}</b> ${esc(ST.M[x.s].secs[x.sec].n)}</span></li>`).join('')}</ul></section>`;
 }
 
@@ -585,6 +638,20 @@ function studyClick(el, act, d) {
     case 'st-home': studyGo({}); break;
     case 'st-subj': studyGo({ s: d.s }); break;
     case 'st-notes': studyGo({ s: d.s, notes: true }); break;
+    case 'st-packs': studyGo({ packs: true }); break;
+    case 'st-jump': { const t = document.getElementById(d.id); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); break; }
+    case 'st-recall': ui.stRecall = !ui.stRecall; { const y = window.scrollY; renderStudy(); window.scrollTo({ top: y }); } break;
+    case 'st-flip': ui.stFlip.open = !ui.stFlip.open; { const y = window.scrollY; renderStudy(); window.scrollTo({ top: y }); } break;
+    case 'st-flipgrade': { const F = ui.stFlip; if (d.g === '1') F.k++; F.i++; F.open = false; tuXP(d.g === '1' ? 3 : 1); const y = window.scrollY; renderStudy(); window.scrollTo({ top: y }); break; }
+    case 'st-fliprestart': ui.stFlip = null; { const y = window.scrollY; renderStudy(); window.scrollTo({ top: y }); } break;
+    case 'st-lessondone': {
+      const k = `${d.s}/${d.sec}`, cur = state.nl[k];
+      if (cur && cur.d === todayISO()) break;
+      setRec(`nl/${k}`, { d: todayISO(), n: ((cur && cur.n) || 0) + 1, k: (ui.stFlip && ui.stFlip.key === k) ? ui.stFlip.k : 0 });
+      tuXP(20, `learn:${d.s}:${d.sec}`); if (cur) tuXP(0, `rev:${d.s}:${d.sec}`); tuConfetti();
+      const y = window.scrollY; renderStudy(); window.scrollTo({ top: y });
+      break;
+    }
     case 'st-ch': ui.stOpenS = 0; studyGo({ s: d.s, nc: Number(d.nc) }); break;
     case 'st-allplan': ui.stAllPlan = !ui.stAllPlan; renderStudy(); break;
     case 'st-primore': ui.stPriN = (ui.stPriN || 10) + 10; { const y = window.scrollY; renderStudy(); window.scrollTo({ top: y }); } break;
