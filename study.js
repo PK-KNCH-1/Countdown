@@ -270,7 +270,9 @@ function renderStudy() {
   const el = $('#v-study');
   if (!el) return;
   const V = ui.st || {};
-  document.body.classList.toggle('tu-focus', !!(V.play && ui.tu));
+  document.body.classList.toggle('tu-focus', !!((V.play && ui.tu) || (V.exam && ui.tuExam) || (V.brk && ui.tuBreak) || (V.focus && ui.tuFocus) || (V.wt && ui.tuWrite)));
+  const R2 = typeof tuStudyRoute === 'function' ? tuStudyRoute(V) : null;
+  if (R2 != null) { el.innerHTML = R2; tuFillPics(); return; }
   if (V.play && ui.tu) { el.innerHTML = tuPlayHTML(); tuFillPics(); return; }
   if (V.exams) { el.innerHTML = tuExamEditHTML(); return; }
   if (V.packs) { el.innerHTML = `<div class="detail-head"><button class="back" data-act="st-home"><span aria-hidden="true">‹</span> Study</button></div>${stTitle('Past papers in the app', 'Add your private question packs to answer real past-paper questions here.')}${tuPackHTML()}`; return; }
@@ -502,10 +504,12 @@ function stFlipHTML(s, sec, cards) {
     return `<div class="tu-flip-done">${mascotSVG(F.k >= cards.length * 0.7 ? 'cheer' : 'happy', 80, tuLevel(tuTotalXP()).i)}<p><b>You knew ${F.k} of ${cards.length}.</b> ${F.k === cards.length ? 'Perfect!' : 'Flip the ones you missed again tomorrow.'}</p><button class="btn" data-act="st-fliprestart">Go again</button></div>`;
   }
   const [front, back] = cards[F.i];
+  ui.tuVC = { model: back };
   return `<div class="tu-fc-prog"><span>${F.i + 1} / ${cards.length}</span><span>Knew ${F.k}</span></div>
     <button class="tu-card${F.open ? ' open' : ''}" data-act="st-flip" aria-label="Flip the card">
       <span class="tu-face front"><small>What is…</small><b>${esc(front)}</b><em>Tap to flip</em></span>
       <span class="tu-face back"><small>${esc(front)}</small><span>${back}</span></span></button>
+    ${!F.open && tuCanListen() ? `<div class="tu-voice"><input type="hidden" id="tuVoice"><button class="btn small" data-act="tu-listen" data-into="tuVoice">🎙 Say the answer</button><span id="tuVoiceRes" class="fine"></span></div>` : ''}
     ${F.open ? `<div class="tu-fc-btns"><button class="btn" data-act="st-flipgrade" data-g="0">Not yet</button><button class="btn primary" data-act="st-flipgrade" data-g="1">I knew it</button></div>` : ''}`;
 }
 
@@ -643,8 +647,8 @@ function studyClick(el, act, d) {
     case 'st-lessondone': {
       const k = `${d.s}/${d.sec}`, cur = state.nl[k];
       if (cur && cur.d === todayISO()) break;
-      setRec(`nl/${k}`, { d: todayISO(), k: (ui.stFlip && ui.stFlip.key === k) ? ui.stFlip.k : 0 });
-      tuXP(20, `learn:${d.s}:${d.sec}`); tuConfetti();
+      setRec(`nl/${k}`, { d: todayISO(), n: ((cur && cur.n) || 0) + 1, k: (ui.stFlip && ui.stFlip.key === k) ? ui.stFlip.k : 0 });
+      tuXP(20, `learn:${d.s}:${d.sec}`); if (cur) tuXP(0, `rev:${d.s}:${d.sec}`); tuConfetti();
       const y = window.scrollY; renderStudy(); window.scrollTo({ top: y });
       break;
     }

@@ -66,7 +66,7 @@ function mascotSVG(mood = 'happy', size = 96, lvl = 1) {
     <path d="M0 -36 v8" class="ms-stem"/>
     <g class="ms-body-g">${arms}<ellipse cx="0" cy="4" rx="36" ry="34" class="ms-body"/><ellipse cx="0" cy="12" rx="22" ry="17" class="ms-belly"/>
     ${eyes}<circle cx="-22" cy="7" r="5" class="ms-cheek"/><circle cx="22" cy="7" r="5" class="ms-cheek"/>${mouth}</g>
-    <ellipse cx="-14" cy="39" rx="9" ry="4" class="ms-foot"/><ellipse cx="14" cy="39" rx="9" ry="4" class="ms-foot"/>${extra}</svg>`;
+    <ellipse cx="-14" cy="39" rx="9" ry="4" class="ms-foot"/><ellipse cx="14" cy="39" rx="9" ry="4" class="ms-foot"/>${extra}${typeof tuAccSVG === 'function' && typeof state !== 'undefined' && state.act ? tuAccSVG(tuOutfit()) : ''}</svg>`;
 }
 
 /* A line from a list, the same all day (so it doesn't change on every redraw). */
@@ -162,7 +162,9 @@ function tuGreeting() {
   const weak = stNext(stSubjects(), 1)[0];
   const weakName = weak ? `${SUBJ[weak.s].name}: ${ST.M[weak.s].secs[weak.sec].n}` : '';
   let mood = 'happy', line;
-  if (x >= TU_GOAL) { mood = 'cheer'; line = tuPick([`Goal smashed today. Anything more is a bonus for ${nx ? SUBJ[nx.s].name : 'your exams'}.`, 'You hit today’s goal. Rest is part of revision too.', 'That’s today done. Future you says thanks.']); }
+  const gap = typeof tuLastActive === 'function' ? tuLastActive() : 0;
+  if (gap >= 2 && tuTotalXP() > 0 && x === 0) { mood = 'sad'; line = `I missed you! It’s been ${plural(gap, 'day')}. Five minutes today gets us going again.`; }
+  else if (x >= TU_GOAL) { mood = 'cheer'; line = tuPick([`Goal smashed today. Anything more is a bonus for ${nx ? SUBJ[nx.s].name : 'your exams'}.`, 'You hit today’s goal. Rest is part of revision too.', 'That’s today done. Future you says thanks.']); }
   else if (h >= 23 || h < 5) { mood = 'sleepy'; line = 'Sleep helps memory stick. A few quiz cards, then bed?'; }
   else if (x > 0) { mood = 'happy'; line = tuPick([`Nice start. ${TU_GOAL - x} XP to today’s goal.`, `You’re on your way: ${TU_GOAL - x} XP left for today.`, `Keep the momentum: ${TU_GOAL - x} XP to go.`], 'p'); }
   else if (st > 0) { mood = 'think'; line = tuPick([`Your ${st}-day streak is waiting. Ten minutes keeps it alive.`, `Don’t break a ${st}-day streak now. One short session counts.`]); }
@@ -286,6 +288,9 @@ function tuPlan() {
     const n = first <= 14 ? 12 : first <= 35 ? 10 : 8;
     tasks.push({ id: `sprint:${ppS}`, ico: '🎯', t: `Past-paper sprint: ${SUBJ[ppS].name}`, m: `${n} questions on your weak spots · ${Math.round(n * 1.5)} min${pkHas(ppS) ? '' : ' · needs your question pack'}`, act: 'tu-sprint', s: ppS, n, done: tuTaskDone(`sprint:${ppS}`) });
   }
+  const rev = typeof tuReviewsDue === 'function' ? tuReviewsDue() : [];
+  if (rev.length) { const r = rev[0]; tasks.push({ id: `rev:${r.s}:${r.sec}`, ico: '🧠', t: `Review: ${ST.M[r.s].secs[r.sec].n}`, m: `${SUBJ[r.s].name} · due for a refresh so it sticks · 6 min`, act: 'st-sec', s: r.s, sec: r.sec, tab2: 'notes', done: tuTaskDone(`rev:${r.s}:${r.sec}`) }); }
+  if (stSubjects().filter(pkHas).length > 1 && first <= 40) tasks.push({ id: 'mixed', ico: '🔀', t: 'Mixed practice', m: '12 questions across subjects, like the real thing · 18 min', act: 'tu-mixed', done: tuTaskDone('mixed') });
   const mis = tuMistakes();
   if (mis.length) tasks.push({ id: 'fix', ico: '🔁', t: 'Fix your mistakes', m: `${plural(Math.min(10, mis.length), 'question')} you got wrong before · 10 min`, act: 'tu-fix', done: tuTaskDone('fix') });
   return { tasks, first, nx: nx[0] };
@@ -319,7 +324,9 @@ function tuHomeHTML() {
       <div class="st-hero-h"><h3 class="h">Today’s plan</h3><span class="fine">${done}/${plan.tasks.length} done</span></div>
       <p class="fine">${plan.nx ? `${plural(plan.first, 'day')} to ${esc(SUBJ[plan.nx.s].name)} ${esc(plan.nx.title)}. ` : ''}Built from your exam dates, weak topics and past mistakes. It changes as you go.</p>
       <ol class="tu-tasks">${tasks}</ol>
-    </section>`;
+    </section>
+    ${typeof tuToolsHTML === 'function' ? tuToolsHTML() : ''}
+    ${typeof tuHabitsHTML === 'function' ? tuHabitsHTML() : ''}`;
 }
 
 function tuExamCheckHTML() {
@@ -379,7 +386,9 @@ function tuQueueFor(s, secs, n, opts = {}) {
 function tuStartPlay(queue, title, task) {
   if (!queue.length) { toast('No questions to play here yet.'); return; }
   ui.tu = { q: queue, i: 0, combo: 0, best: 0, right: 0, wrong: 0, got: 0, max: 0, title, task, ans: null, xp: 0 };
-  ui.st = { ...(ui.st || {}), play: true, back: ui.st && !ui.st.play ? { ...ui.st } : (ui.st && ui.st.back) || {} };
+  const prev = ui.st || {};
+  const plain = prev.s || prev.sec || !Object.keys(prev).length;
+  ui.st = { play: true, back: prev.play ? (prev.back || {}) : plain ? { ...prev } : {} };
   if (ui.tab !== 'study') { ui.tab = 'study'; renderChrome(); }
   renderStudy(); window.scrollTo({ top: 0 });
 }
@@ -422,7 +431,7 @@ function tuPlayHTML() {
   if (A && er) after += `<details class="tu-er"><summary>What the examiners said</summary><p>${esc(er)}</p></details>`;
   const markBtns = !mcq && A && A.got == null ? `<p class="st-rate-l">How many marks did you get?</p><div class="tu-marks">${Array.from({ length: Math.min(marks, 12) + 1 }, (_, k) => k).map((k) => `<button class="tu-mk" data-act="tu-mark" data-v="${k}">${k}</button>`).join('')}</div>` : '';
   const next = A && (mcq || A.got != null) ? `<button class="btn primary wide tu-next" data-act="tu-next">${T.i + 1 < T.q.length ? 'Next question' : 'See results'}</button>` : '';
-  const reveal = !mcq && !A ? '<button class="btn primary wide" data-act="tu-reveal">I’ve written my answer: show the mark scheme</button>' : '';
+  const reveal = !mcq && !A ? `<button class="btn primary wide" data-act="tu-reveal">I’ve written my answer: show the mark scheme</button>${img ? `<button class="btn wide tu-wbtn" data-act="tu-write" data-s="${it.s}" data-code="${esc(code)}" data-part="${esc(part)}">⏱ Timed answer with a photo</button>` : ''}` : '';
   return `<div class="tu-top"><button class="tu-x" data-act="tu-quit" aria-label="Stop and go back">✕</button><div class="tu-prog"><i style="width:${prog}%"></i></div><span class="tu-combo${T.combo >= 3 ? ' hot' : ''}" aria-label="${T.combo} in a row">🔥 ${T.combo}</span></div>
     <section class="block tu-q">
       <div class="tu-q-h"><span class="st-chip" style="--sc:${col(it.s).bg}">${esc(SUBJ[it.s].name)} ${esc(sec)}</span><span class="fine">20${esc(se.slice(1))} ${SER_NAME[se[0]]} · Paper ${esc(cv)} · Q${esc(part)} · ${plural(marks, 'mark')}</span></div>
@@ -439,7 +448,16 @@ function tuDoneHTML() {
   const acc = T.max ? Math.round((T.got / T.max) * 100) : 0;
   const mood = acc >= 70 ? 'cheer' : acc >= 40 ? 'happy' : 'think';
   const line = acc >= 85 ? 'Outstanding. You’re exam-ready on these.' : acc >= 70 ? 'Strong work. A few slips to tidy up.' : acc >= 40 ? 'Good effort. Your mistakes are saved, so we’ll fix them together.' : 'Tough set. That’s exactly why we practise. Your mistakes are saved to review.';
-  return `<section class="tu-donebox">${mascotSVG(mood, 150, tuLevel(tuTotalXP()).i)}<h2>${esc(T.title || 'Set complete')}</h2><p>${esc(line)}</p></section>
+  let duel = '';
+  if (T.duel) {
+    T.duel.end = T.duel.end || Date.now();
+    const secs = Math.round((T.duel.end - T.duel.start) / 1000), V = T.duel.vs;
+    const win = V ? (T.got > V.sc || (T.got === V.sc && secs < V.t)) : null;
+    duel = `<section class="block tu-duelres"><h3 class="h">${V ? (win ? `You beat ${esc(V.n)}! 🏆` : T.got === V.sc && secs === V.t ? 'A perfect tie!' : `${esc(V.n)} wins this time`) : 'Your duel score'}</h3>
+      <p>You: <b>${T.got}/5</b> in ${secs}s${V ? ` · ${esc(V.n)}: <b>${V.sc}/5</b> in ${V.t}s` : ''}</p>
+      <button class="btn primary wide" data-act="tu-duelshare">${V ? 'Send your score back' : 'Challenge a friend'}</button></section>`;
+  }
+  return `<section class="tu-donebox">${mascotSVG(mood, 150, tuLevel(tuTotalXP()).i)}<h2>${esc(T.title || 'Set complete')}</h2><p>${esc(line)}</p></section>${duel}
     <section class="block tu-sum"><div><b>${T.got}/${T.max}</b><small>marks</small></div><div><b>${acc}%</b><small>accuracy</small></div><div><b>🔥 ${T.best}</b><small>best streak</small></div><div><b>+${T.xp}</b><small>XP</small></div></section>
     <div class="btn-row"><button class="btn primary wide" data-act="tu-quit">Done</button>${tuMistakes().length ? '<button class="btn wide" data-act="tu-fix">Fix my mistakes</button>' : ''}</div>`;
 }
@@ -528,12 +546,17 @@ function tutorClick(el, act, d) {
     case 'tu-pictog': T.pic = !T.pic; renderStudy(); break;
     case 'tu-quit': { const back = ui.st && ui.st.back; ui.tu = null; studyGo(back || {}); break; }
     case 'tu-pkdel': confirmTap(el, () => pkRemove(d.s).then(() => { renderStudy(); renderData && ui.tab === 'data' && renderData(); toast('Removed from this device.'); }), 'Tap again to remove'); break;
-    default: break;
+    default: tutor2Click(el, act, d); break;
   }
 }
 
 document.addEventListener('change', (ev) => {
   const inp = ev.target;
+  if (inp.matches && inp.matches('input[data-act="tu-photo"]') && inp.files[0] && ui.tuWrite) {
+    if (ui.tuWrite.photo) URL.revokeObjectURL(ui.tuWrite.photo);
+    ui.tuWrite.photo = URL.createObjectURL(inp.files[0]);
+    renderStudy(); return;
+  }
   if (!inp.matches || !inp.matches('input[data-act="tu-pkfile"]')) return;
   const files = [...inp.files];
   if (!files.length) return;

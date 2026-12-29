@@ -152,7 +152,7 @@ const swatch = (sId, pId) => `<i class="sw" style="background:${col(sId, pId).bg
 
 /* ───────────── state, rebuilt from the record store ───────────── */
 
-let state = { entries: {}, targets: {}, lib: {}, goals: {}, tsel: {}, quiz: {}, qdays: {}, qset: null, units: {}, ucustom: {}, uhide: {}, pq: {}, pr: {}, srate: {}, sset: null, act: {}, nl: {} };
+let state = { entries: {}, targets: {}, lib: {}, goals: {}, tsel: {}, quiz: {}, qdays: {}, qset: null, units: {}, ucustom: {}, uhide: {}, pq: {}, pr: {}, srate: {}, sset: null, act: {}, nl: {}, hab: {}, xm: {} };
 let derived = { doneBySp: {}, keysBySp: {}, recentKey: null };
 
 function applyRec(k, v) {
@@ -171,6 +171,8 @@ function applyRec(k, v) {
   else if (kind === 'sr') { if (v == null) delete state.srate[rest]; else state.srate[rest] = v; }
   else if (kind === 'ss') { if (rest === 'cfg') state.sset = v == null ? null : v; }
   else if (kind === 'ac') { if (v == null) delete state.act[rest]; else state.act[rest] = v; }
+  else if (kind === 'hb') { if (v == null) delete state.hab[rest]; else state.hab[rest] = v; }
+  else if (kind === 'xm') { if (v == null) delete state.xm[rest]; else state.xm[rest] = v; }
   else if (kind === 'nl') { if (v == null) delete state.nl[rest]; else state.nl[rest] = v; }
   else if (kind === 'u' || kind === 'uc' || kind === 'uh') {
     // Revision tracker: u/<subject>/<unit> status, uc/ units added by hand, uh/ units hidden from the list.
@@ -194,7 +196,7 @@ function applyRec(k, v) {
 }
 
 function rebuild() {
-  state = { entries: {}, targets: {}, lib: {}, goals: {}, tsel: {}, quiz: {}, qdays: {}, qset: null, units: {}, ucustom: {}, uhide: {}, pq: {}, pr: {}, srate: {}, sset: null, act: {}, nl: {} };
+  state = { entries: {}, targets: {}, lib: {}, goals: {}, tsel: {}, quiz: {}, qdays: {}, qset: null, units: {}, ucustom: {}, uhide: {}, pq: {}, pr: {}, srate: {}, sset: null, act: {}, nl: {}, hab: {}, xm: {} };
   for (const [k, r] of Object.entries(Store.rec)) if (r && r.v !== null) applyRec(k, r.v);
   derive();
 }
