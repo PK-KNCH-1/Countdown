@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Countdown beta</title>
-<meta name="description" content="IGCSE Feb/March 2027 revision tracker">
-<meta name="theme-color" content="#0E1117" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<title>Tardygrade</title>
+<meta name="description" content="Your personal IGCSE study buddy: lessons, real past-paper questions and a daily plan.">
+<meta name="theme-color" content="#F6F5F1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1412" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Countdown">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Tardygrade">
 <meta name="referrer" content="no-referrer">
 <meta name="cd-ns" content="beta.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -18,93 +18,38 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="katex/katex.min.css?v=27">
-<link rel="stylesheet" href="style.css?v=27">
-<link rel="stylesheet" href="glass.css?v=27">
-<script>
-  // Apply the theme before first paint so the page never flashes the wrong colours.
-  (function () {
-    try {
-      var ns = (document.querySelector('meta[name="cd-ns"]') || {}).content || '';
-      var t = JSON.parse(localStorage.getItem(ns + 'cd.theme') || '"dark"');
-      if (t === 'auto') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
-    } catch (e) {}
-  })();
-</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="katex/katex.min.css">
+<link rel="stylesheet" href="app.css?v=1">
+<script>(function(){try{var ns=(document.querySelector('meta[name="cd-ns"]')||{}).content||'';var t=JSON.parse(localStorage.getItem(ns+'tg.theme')||'"auto"');var d=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');}catch(e){}})();</script>
 </head>
 <body>
-<header class="hero">
-  <div class="hero-in">
-    <div class="hero-top">
-      <button class="wordmark" data-act="go" data-tab="stats">Countdown</button>
-      <div class="hero-tools">
-        <button class="sync-pill" id="syncPill" data-act="go" data-tab="data" aria-label="Sync status"></button>
-        <button class="theme-toggle" data-act="theme-toggle" aria-label="Switch between light and dark">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></svg>
-        </button>
-      </div>
+<div class="shell">
+  <nav class="nav" aria-label="Main">
+    <div class="brand"><img src="icons/icon-192.png" alt="" width="32" height="32" style="border-radius:9px">Tardygrade</div>
+    <div class="nav-links">
+      <a class="nav-link" data-tab="today" href="#/today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1Z"/></svg><span>Today</span></a>
+      <a class="nav-link" data-tab="learn" href="#/learn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C6.5 4 9 4 12 6c3-2 5.5-2 8-.5V19c-2.5-1.5-5-1.5-8 .5-3-2-5.5-2-8-.5Z"/><path d="M12 6v13.5"/></svg><span>Learn</span></a>
+      <a class="nav-link" data-tab="practice" href="#/practice"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/></svg><span>Practice</span></a>
+      <a class="nav-link" data-tab="progress" href="#/progress"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/></svg><span>Progress</span></a>
     </div>
-    <div class="hero-body" id="heroBody"></div>
-  </div>
-</header>
-
-<nav class="tabs" aria-label="Sections">
-  <div class="tabs-in">
-    <button data-act="go" data-tab="stats" class="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Home</span></button>
-    <button data-act="go" data-tab="study" class="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5Z"/><path d="M12 6v13.5"/></svg><span>Study</span></button>
-    <button data-act="go" data-tab="quiz" class="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></svg><span>Quiz</span></button>
-    <button data-act="go" data-tab="calendar" class="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg><span>Calendar</span></button>
-    <button data-act="go" data-tab="goals" class="tab tab-x"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg><span>Goals</span></button>
-    <button data-act="go" data-tab="targets" class="tab tab-x"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/></svg><span>Targets</span></button>
-    <button data-act="go" data-tab="data" class="tab tab-x"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.7 1.5A4 4 0 0 1 17.5 18Z"/></svg><span>Backup</span></button>
-    <button data-act="tab-more" class="tab tab-more" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></button>
-  </div>
-  <div class="tab-menu" id="tabMenu" hidden>
-    <button data-act="go" data-tab="goals"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg>Goals</button>
-    <button data-act="go" data-tab="targets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/></svg>Targets</button>
-    <button data-act="go" data-tab="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.7 1.5A4 4 0 0 1 17.5 18Z"/></svg>Backup</button>
-  </div>
-</nav>
-
-<main id="main">
-  <section class="view" id="v-stats" data-view="stats" aria-label="Stats"></section>
-  <section class="view" id="v-study" data-view="study" aria-label="Study" hidden></section>
-  <section class="view" id="v-calendar" data-view="calendar" aria-label="Calendar" hidden></section>
-  <section class="view" id="v-quiz" data-view="quiz" aria-label="Quiz" hidden></section>
-  <section class="view" id="v-goals" data-view="goals" aria-label="Goals" hidden></section>
-  <section class="view" id="v-targets" data-view="targets" aria-label="Targets" hidden></section>
-  <section class="view" id="v-data" data-view="data" aria-label="Sync and backup" hidden></section>
-</main>
-
-
-
-<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<div id="sheetRoot"></div>
-<input type="file" id="importFile" accept="application/json,.json" hidden>
-
-<script src="config.js?v=27"></script>
-<script src="data.js?v=27"></script>
-<script src="sync.js?v=27"></script>
-<script src="quiz.js?v=27"></script>
-<script src="qn-phys.js?v=27"></script>
-<script src="qn-chem.js?v=27"></script>
-<script src="qn-bio.js?v=27"></script>
-<script src="qn-maths.js?v=27"></script>
-<script src="qn-econ.js?v=27"></script>
-<script src="qn-ict.js?v=27"></script>
-<script src="study.js?v=27"></script>
-<script src="tutor.js?v=27"></script>
-<script src="tutor2.js?v=27"></script>
-<script src="study/chem.js?v=27"></script>
-<script src="study/phys.js?v=27"></script>
-<script src="study/bio.js?v=27"></script>
-<script src="study/maths.js?v=27"></script>
-<script src="study/econ.js?v=27"></script>
-<script src="study/ict.js?v=27"></script>
-<script src="study/eng.js?v=27"></script>
-<script src="study/tamil.js?v=27"></script>
-<script src="app.js?v=27"></script>
+    <div class="nav-foot"><a class="nav-link" data-tab="settings-x" href="#/settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg><span>Settings</span></a></div>
+  </nav>
+  <main class="main" id="main"></main>
+</div>
+<script src="data/exams.js"></script>
+<script src="js/config.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/core.js?v=1"></script>
+<script src="data/study/chem.js"></script><script src="data/study/phys.js"></script><script src="data/study/bio.js"></script><script src="data/study/maths.js"></script>
+<script src="data/study/econ.js"></script><script src="data/study/ict.js"></script><script src="data/study/eng.js"></script><script src="data/study/tamil.js"></script>
+<script src="js/packs.js?v=1"></script>
+<script src="js/mascot.js?v=1"></script>
+<script src="js/ui.js?v=1"></script>
+<script src="js/today.js?v=1"></script>
+<script src="js/learn.js?v=1"></script>
+<script src="js/practice.js?v=1"></script>
+<script src="js/more.js?v=1"></script>
+<script src="js/main.js?v=1"></script>
 </body>
 </html>
