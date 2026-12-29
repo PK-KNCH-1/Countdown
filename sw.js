@@ -1,12 +1,12 @@
 /* Countdown service worker: keeps the app usable offline.
    App files: network first, falling back to the saved copy.
    Fonts: saved copy first. Sync calls are never cached. */
-const VERSION = 'countdown-v25';
+const VERSION = 'countdown-v26';
 // Caches are shared by everything on the same website, so name them after this copy's folder
 // and only ever clear this copy's old ones (and the unscoped names used before v8).
 const SCOPE = new URL(self.registration.scope).pathname;
 const CACHE = `${SCOPE}|${VERSION}`;
-const SHELL = ['./', 'index.html', 'style.css?v=25', 'glass.css?v=25', 'katex/katex.min.css?v=25', 'data.js?v=25', 'sync.js?v=25', 'quiz.js?v=25', 'qn-phys.js?v=25', 'qn-chem.js?v=25', 'qn-bio.js?v=25', 'qn-maths.js?v=25', 'qn-econ.js?v=25', 'qn-ict.js?v=25', 'study.js?v=25', 'study/chem.js?v=25', 'study/phys.js?v=25', 'study/bio.js?v=25', 'study/maths.js?v=25', 'study/econ.js?v=25', 'study/ict.js?v=25', 'study/eng.js?v=25', 'study/tamil.js?v=25', 'app.js?v=25', 'config.js?v=25', 'manifest.webmanifest', 'icons/icon-192.png', 'katex/fonts/KaTeX_Main-Regular.woff2', 'katex/fonts/KaTeX_Math-Italic.woff2', 'katex/fonts/KaTeX_Main-Bold.woff2', 'katex/fonts/KaTeX_Size1-Regular.woff2', 'katex/fonts/KaTeX_Size2-Regular.woff2', 'katex/fonts/KaTeX_AMS-Regular.woff2'];
+const SHELL = ['./', 'index.html', 'style.css?v=26', 'glass.css?v=26', 'katex/katex.min.css?v=26', 'data.js?v=26', 'sync.js?v=26', 'quiz.js?v=26', 'qn-phys.js?v=26', 'qn-chem.js?v=26', 'qn-bio.js?v=26', 'qn-maths.js?v=26', 'qn-econ.js?v=26', 'qn-ict.js?v=26', 'study.js?v=26', 'tutor.js?v=26', 'study/chem.js?v=26', 'study/phys.js?v=26', 'study/bio.js?v=26', 'study/maths.js?v=26', 'study/econ.js?v=26', 'study/ict.js?v=26', 'study/eng.js?v=26', 'study/tamil.js?v=26', 'app.js?v=26', 'config.js?v=26', 'manifest.webmanifest', 'icons/icon-192.png', 'katex/fonts/KaTeX_Main-Regular.woff2', 'katex/fonts/KaTeX_Math-Italic.woff2', 'katex/fonts/KaTeX_Main-Bold.woff2', 'katex/fonts/KaTeX_Size1-Regular.woff2', 'katex/fonts/KaTeX_Size2-Regular.woff2', 'katex/fonts/KaTeX_AMS-Regular.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
